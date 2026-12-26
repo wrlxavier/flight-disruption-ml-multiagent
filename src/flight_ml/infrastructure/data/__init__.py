@@ -1,4 +1,4 @@
-"""Source data acquisition, manifest generation, and SHA-256 verification."""
+"""Source data acquisition, manifest generation, SHA-256 verification, and raw audit."""
 
 from __future__ import annotations
 
@@ -12,6 +12,18 @@ from flight_ml.infrastructure.data.acquisition import (
     acquire_raw_data,
     discover_brazilian_vra_stations,
     is_iem_csv_with_records,
+)
+from flight_ml.infrastructure.data.audit import (
+    CANCELLED_NULL_CHECK_COLUMNS,
+    V1_REF_CANCELLED_2023_2025,
+    V1_REF_METAR_VV_TRAILING_SPACE,
+    CancelledNullnessBreakdown,
+    EmpiricalAuditReport,
+    MetarAuditSummary,
+    OutOfWindowRecord,
+    RealizedCancelledCollision,
+    VraOutOfWindowAudit,
+    run_raw_data_audit,
 )
 from flight_ml.infrastructure.data.manifest import (
     DEFAULT_MANIFEST_REL_PATH,
@@ -43,6 +55,7 @@ from flight_ml.infrastructure.data.manifest import (
 )
 
 __all__ = [
+    "CANCELLED_NULL_CHECK_COLUMNS",
     "DEFAULT_MANIFEST_REL_PATH",
     "EXPECTED_VRA_MONTHS",
     "MANIFEST_SCHEMA_VERSION",
@@ -51,20 +64,28 @@ __all__ = [
     "SOURCE_ANAC_VRA",
     "SOURCE_IEM_ASOS_METAR",
     "SOURCE_OURAIRPORTS",
+    "V1_REF_CANCELLED_2023_2025",
+    "V1_REF_METAR_VV_TRAILING_SPACE",
     "AcquisitionReport",
     "AcquisitionTarget",
+    "CancelledNullnessBreakdown",
     "DataManifest",
     "DataManifestError",
     "DownloadError",
+    "EmpiricalAuditReport",
     "HashConflictError",
     "HolidayCalendarSource",
     "HttpFetcher",
     "ManifestFileEntry",
     "ManifestHashDriftError",
+    "MetarAuditSummary",
     "MissingSourceFilesError",
+    "OutOfWindowRecord",
+    "RealizedCancelledCollision",
     "UrllibHttpFetcher",
     "VerificationFailure",
     "VerificationResult",
+    "VraOutOfWindowAudit",
     "acquire_raw_data",
     "build_manifest",
     "compute_sha256",
@@ -74,6 +95,7 @@ __all__ = [
     "is_iem_csv_with_records",
     "load_brazilian_icao_codes",
     "read_manifest",
+    "run_raw_data_audit",
     "verify_manifest",
     "vra_relative_path",
     "vra_source_url",

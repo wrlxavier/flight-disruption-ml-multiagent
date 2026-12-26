@@ -1,13 +1,15 @@
-"""Command-line entrypoint for ``make data``, ``make manifest``, and ``make verify-data``."""
+"""CLI entrypoint for ``make data``, ``make manifest``, ``make verify-data``, and ``make audit``."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from flight_ml.infrastructure.data.acquisition import HashConflictError, acquire_raw_data
+from flight_ml.infrastructure.data.audit import run_raw_data_audit
 from flight_ml.infrastructure.data.manifest import (
     DEFAULT_MANIFEST_REL_PATH,
     DataManifestError,
@@ -61,6 +63,17 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "verify",
         help="Verify every file in data/manifest.json exists and matches size and SHA-256.",
+    )
+
+    audit_parser = subparsers.add_parser(
+        "audit",
+        help="Run the empirical raw-data audit directly over data/raw/ (no interim files).",
+    )
+    audit_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the audit report as formatted JSON instead of human-readable text.",
     )
     return parser
 
@@ -138,6 +151,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"Data verification OK: {result.checked_count} consumed source files matched "
                 f"byte size and SHA-256 (holidays=={manifest.holiday_calendar.version})."
             )
+            return 0
+
+        if args.command == "audit":
+            audit_report = run_raw_data_audit(repo_root)
+            if args.as_json:
+                print(json.dumps(audit_report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(audit_report.format_text())
             return 0
     except (HashConflictError, DataManifestError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

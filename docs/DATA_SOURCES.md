@@ -107,4 +107,59 @@ When bootstrapping without `data/manifest.json` (or when passing `--discover-sta
 
 ## 5. Empirical Raw-Data Audit
 
-*(Reserved for `[M0-08]`: raw-level empirical audit results from `make audit` — `skyc1 == 'VV '` count, `skyc2..4`/`skyl2..4` upper-layer ceilings, `VRA_2026_10.csv` out-of-window record `GLO 7756`, and 2023–2025 cancelled flight nullness verification — will be recorded here directly from `data/raw/`.)*
+All empirical raw-data findings cited in [`docs/SCOPE.md`](SCOPE.md) are reproduced directly from `data/raw/` (requiring no pre-built `data/interim/` Parquet files) via:
+
+```bash
+make audit
+# Machine-readable JSON output:
+uv run python -m flight_ml.infrastructure.data.cli audit --json
+```
+
+All figures below were measured directly against the manifest-verified raw files (`data/manifest.json`) using Brazilian aerodrome classification from `data/raw/ourairports/airports.csv` (`9,815` Brazilian `ident`/`icao_code`/`gps_code` codes with `iso_country == "BR"`).
+
+### 5.1 METAR Vertical Visibility (`skyc1 == 'VV '`) & Cloud Layers (`skyc1..4` / `skyl1..4`)
+- **Files computed over:** `101` Brazilian IEM ASOS-METAR CSVs under `data/raw/iem_asos_metar/<BR_ICAO>.csv` (`2,803,937` total observation rows). `23` non-Brazilian CSVs present locally in `data/raw/iem_asos_metar/` are excluded via OurAirports `iso_country == "BR"`, matching `data/manifest.json`.
+- **Vertical visibility (`VV `) trailing whitespace:**
+  - `skyc1 == 'VV '` (exact literal match with trailing space): **`12,843`** rows (**exact match** to the v1 reference `12,843` in `iem_metar_br.parquet`).
+  - `skyc1.strip() == 'VV'`: **`12,843`** rows (`100%` of vertical-visibility records carry a trailing space; `0` rows have `'VV'` without trailing space; `0` rows have `VV` in `skyc2..4`).
+  - **Sanitization requirement:** `.str.strip_chars()` MUST be applied to `skyc1..4` before computing `ceiling_ft` so dense-fog vertical visibility observations are never dropped.
+- **Cloud-layer population (`skyc1..4` / `skyl1..4`, non-empty and `!= 'M'`):**
+
+| Layer | `skyc` Populated Rows | `skyl` Populated Rows |
+| --- | ---: | ---: |
+| Layer 1 (`skyc1` / `skyl1`) | `1,979,629` | `1,917,749` |
+| Layer 2 (`skyc2` / `skyl2`) | `965,088` | `963,463` |
+| Layer 3 (`skyc3` / `skyl3`) | `282,079` | `280,361` |
+| Layer 4 (`skyc4` / `skyl4`) | `30,334` | `29,504` |
+
+- **Operational ceilings (`BKN`, `OVC`, or `VV` after stripping whitespace):**
+  - Any layer (`1..4`): **`964,195`** rows (`964,188` with a valid non-`M` `skyl` height; `5` rows at layer 1 and `2` rows at layers 2–4 carry a ceiling code with missing `skyl == 'M'`).
+  - Layer 1 ceiling present: **`487,458`** rows (`487,453` with valid `skyl1`).
+  - Ceiling exists **only above layer 1** (layer 1 is not `BKN`/`OVC`/`VV`, while at least one of layers `2..4` is): **`476,737`** rows (**`49.44%`** of all ceiling observations and **`17.00%`** of all METAR rows; `476,735` with valid non-`M` `skyl`).
+  - Breakdown of upper-only ceilings by lowest ceiling layer: **layer 2 = `369,564`**, **layer 3 = `96,279`**, **layer 4 = `10,894`**.
+  - **Sanitization requirement:** retaining only `skyc1`/`skyl1` misses nearly half (`49.44%`) of all operational ceilings; ingestion MUST retain `skyc1..4` and `skyl1..4` and compute `ceiling_ft` as the lowest valid `BKN`/`OVC`/`VV` layer.
+
+### 5.2 Out-of-Window Record in `VRA_2026_10.csv`
+- **Files computed over:** `1` file — `data/raw/vra/2026/VRA_2026_10.csv` (`87,130` data rows).
+- **Finding:** `18` raw rows in `VRA_2026_10.csv` have `Partida Prevista` in November 2026 (`01/11/2026` or `02/11/2026`) because ANAC groups multi-leg flights by `Referência = 31/10/2026 00:00:00`. Restricting to in-scope domestic Brazilian `DI == '0'` flights (`Código Tipo Linha == 'N'`, origin and destination in Brazil via OurAirports, `Código DI == '0'`), **exactly `1` out-of-window record** exists:
+  - **CSV line `53,064`:** `GLO 7756`, `SBMO -> SBJP`, `Partida Prevista = 01/11/2026 01:00` (`2026-11-01 01:00:00` BRT), `Código DI = 0`, `Código Tipo Linha = N`, `Situação Voo = REALIZADO`, `Referência = 31/10/2026 00:00:00`.
+  - *(For context, its paired international leg `GLO 7756`, `SBJP -> SABE`, `Código Tipo Linha = I`, `Partida Prevista = 01/11/2026 02:50`, appears immediately above on line `53,063`.)*
+- **Causal split requirement:** temporal splits and the 2026 holdout boundary MUST filter strictly by the parsed `dep_sched` timestamp, never by monthly CSV filename.
+
+### 5.3 Cancelled Flights & 5-Field Nullness Audit (2023–2025 vs. Jan–Oct/2026 vs. All 46 CSVs)
+[`docs/SCOPE.md`](SCOPE.md) cites `46` raw VRA CSVs (Jan/2023–Oct/2026) alongside the `2023–2025` cancelled-flight reference count (`60,697`). The table below explicitly separates the three file sets so no count is ambiguous:
+
+| Period / Scope | Files Computed Over | All Raw `CANCELADO` | Domestic BR `DI == '0'` `CANCELADO` (Raw) | Same-Key `CANCELADO` Dups | `REALIZADO`/`CANCELADO` Collisions | Domestic BR `DI == '0'` `CANCELADO` (Dedup) | 5 Checked Fields 100% Null? |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | :---: |
+| **2023–2025** | `36` CSVs (`VRA_2023_01.csv` .. `VRA_2025_12.csv`) | `119,564` | `60,700` | `0` | `3` | **`60,697`** *(v1 ref: `60,697`)* | **YES (`0` non-null)** |
+| **Jan–Oct/2026** | `10` CSVs (`VRA_2026_01.csv` .. `VRA_2026_10.csv`) | `26,591` | `11,793` | `0` | `0` | **`11,793`** | **YES (`0` non-null)** |
+| **Jan/2023–Oct/2026 (All)** | `46` CSVs (`VRA_2023_01.csv` .. `VRA_2026_10.csv`) | `146,155` | `72,493` | `0` | `3` | **`72,490`** | **YES (`0` non-null)** |
+
+- **Nullness verification across all 5 checked fields:** `Justificativa` (`justificativa`), `Situação Partida` (`sit_partida`), `Situação Chegada` (`sit_chegada`), `Partida Real` (`dep_act`), and `Chegada Real` (`arr_act`) have **`0` non-null values (100% null)** on all `CANCELADO` rows across the `36` CSVs (2023–2025), the `10` CSVs (Jan–Oct/2026), and all `46` CSVs combined — both before and after domestic BR `DI == '0'` filtering.
+- **Reconciliation of `60,700` raw vs. `60,697` v1 reference (exact 3-row difference):**
+  - Across the `36` raw VRA CSVs for 2023–2025, `60,700` raw rows satisfy `Situação Voo == 'CANCELADO'`, `Código Tipo Linha == 'N'`, origin/destination in Brazil, and `Código DI == '0'`.
+  - Exactly **`3`** of those `CANCELADO` rows share the identical flight key `(airline, flight_number, orig, dest, dep_sched)` with a `REALIZADO` row in the same monthly file:
+    1. `AZU 9030` (`SBKP -> SBCF`, `14/12/2024 06:55`): `CANCELADO` at `VRA_2024_12.csv:16237` vs. `REALIZADO` at `VRA_2024_12.csv:17078`.
+    2. `AZU 9103` (`SBCF -> SBMO`, `19/07/2025 03:15`): `CANCELADO` at `VRA_2025_07.csv:18836` vs. `REALIZADO` at `VRA_2025_07.csv:19591`.
+    3. `AZU 9103` (`SBCF -> SBMO`, `26/07/2025 03:05`): `CANCELADO` at `VRA_2025_07.csv:24608` vs. `REALIZADO` at `VRA_2025_07.csv:25366`.
+  - Removing those `3` flights that actually operated (`REALIZADO` takes precedence over `CANCELADO` under deterministic flight-key deduplication) reproduces the v1 reference count of **`60,697`** exactly. Zero `REALIZADO`/`CANCELADO` collisions occur in the `10` Jan–Oct/2026 CSVs.

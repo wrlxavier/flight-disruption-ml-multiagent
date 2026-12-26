@@ -172,7 +172,12 @@ def test_data_sources_documentation_covers_required_sections() -> None:
         "make data",
         "make manifest",
         "make verify-data",
+        "make audit",
         "manual placement",
+        "empirical raw-data audit",
+        "12,843",
+        "glo 7756",
+        "60,697",
     ):
         assert required_term in lower, (
             f"docs/DATA_SOURCES.md missing required detail: {required_term!r}"
