@@ -1,0 +1,29 @@
+.PHONY: help install lint format format-check typecheck test test-integration check
+
+.DEFAULT_GOAL := help
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
+
+install: ## Install Python dependencies via uv
+	uv sync
+
+lint: ## Run Ruff linter
+	uv run ruff check src tests
+
+format: ## Format code with Ruff
+	uv run ruff format src tests
+
+format-check: ## Check formatting without modifying files
+	uv run ruff format --check src tests
+
+typecheck: ## Run mypy in strict mode
+	uv run mypy src tests
+
+test: ## Run unit, architecture, and leakage tests (outbound network blocked)
+	uv run pytest -m "unit or architecture or leakage"
+
+test-integration: ## Run integration tests
+	uv run pytest -m "integration"
+
+check: lint format-check typecheck test ## Run full quality gate
