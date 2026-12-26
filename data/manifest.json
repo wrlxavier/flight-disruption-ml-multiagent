@@ -1,0 +1,1197 @@
+{
+  "files": [
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBAA.csv",
+      "retrieved_at": "2026-12-22T19:36:05.681161+00:00",
+      "sha256": "b27beff0140c67a17ec7105f8f72b6bce2aa522f13d590382d24878b6a9f5121",
+      "size_bytes": 402,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBAA&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBAR.csv",
+      "retrieved_at": "2026-12-22T19:36:13.712475+00:00",
+      "sha256": "defff32dfa944c9bd764e7f6bd1fa9042e7f125bd2edfe1aaa00fa871bf34f64",
+      "size_bytes": 6266942,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBAR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBAT.csv",
+      "retrieved_at": "2026-12-22T19:36:18.368562+00:00",
+      "sha256": "604569650c504685e3b7d921bf84c0417659b2c2fcaebe205c30d890a37706ed",
+      "size_bytes": 2363606,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBAT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBAU.csv",
+      "retrieved_at": "2026-12-22T19:36:21.545746+00:00",
+      "sha256": "2154671cd096bbea9f7b4057bf5a0d1ac857611e4b111af2537a78817c21d9f0",
+      "size_bytes": 815864,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBAU&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBAX.csv",
+      "retrieved_at": "2026-12-22T19:36:24.444927+00:00",
+      "sha256": "c25ae5c5bd9c3b046472c72578ca71103781774a323b79db9318aea66d93f056",
+      "size_bytes": 4634046,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBAX&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBE.csv",
+      "retrieved_at": "2026-12-22T19:36:28.427462+00:00",
+      "sha256": "9779d742b3f2e71ef1035919fc13601d864bfe4ef89ca87f4bd68a75a7d23b3e",
+      "size_bytes": 6231552,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBE&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBG.csv",
+      "retrieved_at": "2026-12-22T19:36:32.585699+00:00",
+      "sha256": "8e5f3573f506244a73f57ec5cbcc59d904e39c2817727c69e17d2ba49d2cb55e",
+      "size_bytes": 6384061,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBH.csv",
+      "retrieved_at": "2026-12-22T19:36:37.078185+00:00",
+      "sha256": "124793201c0c3c435dfe4bbe2be3a45c03d8aa946424a899c3a2eb4207ee2f8d",
+      "size_bytes": 4718167,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBH&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBI.csv",
+      "retrieved_at": "2026-12-22T19:36:40.815635+00:00",
+      "sha256": "87cb1c55b89a17a244f071298c4f3d9f704644ac253e0247da83bc9e88f1c421",
+      "size_bytes": 4030037,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBI&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBR.csv",
+      "retrieved_at": "2026-12-22T19:36:46.049635+00:00",
+      "sha256": "14b771f07b596261c95a2fabd33b9bece1450fa1dfb772247ffb80abb6b1a7a8",
+      "size_bytes": 6081136,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBU.csv",
+      "retrieved_at": "2026-12-22T19:36:50.179239+00:00",
+      "sha256": "7b238a6d5d3eab912e43e77acc7c6b5db1507535c6ac027ae1a716d754db5c49",
+      "size_bytes": 4202781,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBU&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBV.csv",
+      "retrieved_at": "2026-12-22T19:36:53.816569+00:00",
+      "sha256": "7c18e2261f539c1facaa0a5615a6567cee00171937a68d84669f3d6429109b92",
+      "size_bytes": 6374918,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBV&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBBW.csv",
+      "retrieved_at": "2026-12-22T19:36:58.009360+00:00",
+      "sha256": "37279583378df08b2b5b6d7d13abdf8bb9f4eccab2c7e121f72fb339d1ffe41e",
+      "size_bytes": 3218544,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBBW&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCA.csv",
+      "retrieved_at": "2026-12-22T19:37:01.124927+00:00",
+      "sha256": "42433c5f494acb083834cb12e0ba71be59e0de18522bcbf3ec1803be94bbf015",
+      "size_bytes": 3267396,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCA&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCB.csv",
+      "retrieved_at": "2026-12-22T19:37:04.318206+00:00",
+      "sha256": "2babc00201411780477e1e4762cc1f3772334590af3bdee59ccea839db1f2e45",
+      "size_bytes": 3330172,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCB&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCF.csv",
+      "retrieved_at": "2026-12-22T19:35:02.924164+00:00",
+      "sha256": "eab8e03e5bb8a47f60cae9e8566e732a7991a4860cdc99c117b13081f9440534",
+      "size_bytes": 6075683,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCF&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCG.csv",
+      "retrieved_at": "2026-12-22T19:37:09.655315+00:00",
+      "sha256": "330a8164e9dc157db2999315de2f56891ba4442264fc1c4bb8001957f6ee5288",
+      "size_bytes": 6409171,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCH.csv",
+      "retrieved_at": "2026-12-22T19:37:13.817132+00:00",
+      "sha256": "426489837970de50de6f6f13880a97cff103af4ff2b2fb8118118555e2b3936e",
+      "size_bytes": 4302739,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCH&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCJ.csv",
+      "retrieved_at": "2026-12-22T19:37:17.391019+00:00",
+      "sha256": "5f159908f2d9c913a8ad9e81787e7e7040b78fd5414ee96334f5909896aaeb08",
+      "size_bytes": 3307429,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCJ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCO.csv",
+      "retrieved_at": "2026-12-22T19:37:24.586159+00:00",
+      "sha256": "fd28cfa2cf7bb31a5dbf807fd8955fc7f4fc7d4ea6c9e390920992c17afc4799",
+      "size_bytes": 4894607,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCO&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCP.csv",
+      "retrieved_at": "2026-12-22T19:37:28.200860+00:00",
+      "sha256": "c982fc931b557b086ddf42fd6b510a80af70bcbf2576be6c07a6e53745bc1234",
+      "size_bytes": 3315256,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCR.csv",
+      "retrieved_at": "2026-12-22T19:37:31.405310+00:00",
+      "sha256": "74061103be03f1ceddedffd5d6c8a883d405f1fb8707468f19c3d1b1c57f5efc",
+      "size_bytes": 2828273,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCT.csv",
+      "retrieved_at": "2026-12-22T19:37:34.526983+00:00",
+      "sha256": "5c984d963a299e09b1c965020a28922547a8c41d8deaa46c6417603b2dc7c673",
+      "size_bytes": 6417360,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCX.csv",
+      "retrieved_at": "2026-12-22T19:37:39.795728+00:00",
+      "sha256": "f1de09b8f44182c6724fecb052be7467985465caa68e8d1b1f61a09338e0ae4a",
+      "size_bytes": 2140027,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCX&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCY.csv",
+      "retrieved_at": "2026-12-22T19:37:42.776892+00:00",
+      "sha256": "2cc3198cbd1a1ce792f344e72aab12c37eb4a1a161dfb941666f9a0e3883225e",
+      "size_bytes": 5917381,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCY&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBCZ.csv",
+      "retrieved_at": "2026-12-22T19:37:46.740858+00:00",
+      "sha256": "31d036c5fece4790d13997492971e7b5cbafc39c3b5103c17d93ae7faddbc0ab",
+      "size_bytes": 3628282,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBCZ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBDN.csv",
+      "retrieved_at": "2026-12-22T19:37:52.015701+00:00",
+      "sha256": "b63a4679b093cd5867d5efd0a244086e8a9d031ddb505a9a5ba82d6f9778a1b4",
+      "size_bytes": 5454887,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBDN&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBEG.csv",
+      "retrieved_at": "2026-12-22T19:37:57.908719+00:00",
+      "sha256": "3ff095e70329663a1260165bf7f7136c1deab56644fb1385f5dc695fd538036f",
+      "size_bytes": 6497347,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBEG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBFI.csv",
+      "retrieved_at": "2026-12-22T19:38:06.247903+00:00",
+      "sha256": "14253e782b0ddf8b5fb6f4273b5cfa4b488757abb97d0d205adf9bc4b716b39e",
+      "size_bytes": 6423217,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBFI&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBFL.csv",
+      "retrieved_at": "2026-12-22T19:38:10.358842+00:00",
+      "sha256": "b3fd267772a0d6d2761cb5ea14161789b234e75bd29225ae18bda4539e75af40",
+      "size_bytes": 6353144,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBFL&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBFN.csv",
+      "retrieved_at": "2026-12-22T19:38:14.619266+00:00",
+      "sha256": "7814ea3580df14cf49b6b27b722168149ab8d7d6b767ff75a59db96322c1f69c",
+      "size_bytes": 10683139,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBFN&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBFZ.csv",
+      "retrieved_at": "2026-12-22T19:38:20.194918+00:00",
+      "sha256": "da04431e0244a5dd3cac3d71a7c8af945360dadb0a9ba25b49cc6ffa3e47a669",
+      "size_bytes": 5880086,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBFZ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBGL.csv",
+      "retrieved_at": "2026-12-22T19:38:24.351671+00:00",
+      "sha256": "1f09cbc79a3da4fc3b187463e3c9d6900a01264a150f8a49a99dd8f31f53aff9",
+      "size_bytes": 6181917,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBGL&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBGO.csv",
+      "retrieved_at": "2026-12-22T19:38:28.471840+00:00",
+      "sha256": "087c677f3f4353f5d048682326699b0bde928cf0e0a54ed9c7f19e109a855d5c",
+      "size_bytes": 6036827,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBGO&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBGR.csv",
+      "retrieved_at": "2026-12-22T19:34:53.572918+00:00",
+      "sha256": "64bf71657708cc57e1c002543f77643b4c0129a2fe86a1a1397061e13171cba2",
+      "size_bytes": 6131461,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBGR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBHT.csv",
+      "retrieved_at": "2026-12-22T19:38:36.238032+00:00",
+      "sha256": "9d2495451551b25b5349c1062f2eb5885a03e2b19efc84db5d7b3c8b7b472082",
+      "size_bytes": 3002723,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBHT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBIH.csv",
+      "retrieved_at": "2026-12-22T19:38:41.284205+00:00",
+      "sha256": "07f0fe5ae3a6f64a260aea5a69181ac9531a71e1a63bb1c6ed45dfecb6c90dca",
+      "size_bytes": 2832906,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBIH&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBIL.csv",
+      "retrieved_at": "2026-12-22T19:38:44.306948+00:00",
+      "sha256": "ed1e02fb6ebe9e4a801f926815b692849e82cfe161d5eed3e047fa5a31ea8944",
+      "size_bytes": 4072641,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBIL&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBIP.csv",
+      "retrieved_at": "2026-12-22T19:38:48.450205+00:00",
+      "sha256": "3311bb95c25b9f17d1008811ecb3279bc07b1f2dfa7fc90061430398346f3ae4",
+      "size_bytes": 5902006,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBIP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBIZ.csv",
+      "retrieved_at": "2026-12-22T19:38:52.371530+00:00",
+      "sha256": "382a4362caddcdd7a82be49cb6b6ea802c7eeb5ba07d38b0db61c358172823ec",
+      "size_bytes": 4219879,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBIZ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBJE.csv",
+      "retrieved_at": "2026-12-22T19:38:59.760095+00:00",
+      "sha256": "0cc4394806c7e9f9a281d19842444f7b2b3bde848ce3f99544ede26c8b29b30b",
+      "size_bytes": 1459061,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBJE&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBJP.csv",
+      "retrieved_at": "2026-12-22T19:39:06.546595+00:00",
+      "sha256": "b3cb13625252f9ea08ca7671e5805db751fc9ddb253481e074eb17110cd51227",
+      "size_bytes": 5957245,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBJP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBJR.csv",
+      "retrieved_at": "2026-12-22T19:39:11.181383+00:00",
+      "sha256": "7fb69530f3878d2fb0d35071f725820b4dbf14a7bdc4f5892358792784f9ae00",
+      "size_bytes": 3694688,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBJR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBJU.csv",
+      "retrieved_at": "2026-12-22T19:39:14.646264+00:00",
+      "sha256": "caa04fa70442fc83ac17861449ff11bf15d5b6162b7e53f38302961208444d2c",
+      "size_bytes": 5575179,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBJU&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBJV.csv",
+      "retrieved_at": "2026-12-22T19:39:18.603648+00:00",
+      "sha256": "f3c15be02b8193c318b2d2a8b1f7d9131301c03daf986cc1fde9dc9f99a81c3f",
+      "size_bytes": 4609091,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBJV&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBKG.csv",
+      "retrieved_at": "2026-12-22T19:39:22.020618+00:00",
+      "sha256": "bb67919d18be31674c672f00c0a51c6e8c6902a41a49db7726ecd5dd1ab6bd3c",
+      "size_bytes": 5771682,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBKG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBKP.csv",
+      "retrieved_at": "2026-12-22T19:39:25.934274+00:00",
+      "sha256": "c56f19c5f7d6cd357560dd002aa4223bd6b954e652b6c4946b877bd0b05d38fc",
+      "size_bytes": 5969957,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBKP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBLE.csv",
+      "retrieved_at": "2026-12-22T19:39:29.990624+00:00",
+      "sha256": "f4c8afe6abb49fc4570a5f79a52ae99ad094b03ed31dbac4635ebcc41ebb095c",
+      "size_bytes": 5259743,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBLE&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBLO.csv",
+      "retrieved_at": "2026-12-22T19:39:35.795128+00:00",
+      "sha256": "60fffe37cdc5dfa5ce31841680adfe0a74d74434e8229800837f289e61731cf2",
+      "size_bytes": 5925874,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBLO&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMA.csv",
+      "retrieved_at": "2026-12-22T19:39:40.158964+00:00",
+      "sha256": "254e4fa0f1826f974babdfa957556af865ab6134076593a3342bcf767c2afab6",
+      "size_bytes": 5942075,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMA&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBME.csv",
+      "retrieved_at": "2026-12-22T19:39:46.112158+00:00",
+      "sha256": "9be9cd421a490161196b128ca3e8c8c0bd169b2aa2cadcb995a734e657aef5dc",
+      "size_bytes": 5689816,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBME&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMG.csv",
+      "retrieved_at": "2026-12-22T19:39:49.979641+00:00",
+      "sha256": "05a47c0d22bf4f1428efde90629a67b4453d53dafd890e506e16b5b481043dd4",
+      "size_bytes": 5847711,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMK.csv",
+      "retrieved_at": "2026-12-22T19:39:56.253479+00:00",
+      "sha256": "40a41c5f64dc6303ddf16f9c983296ac8fae74bdbb96fffc50c94a4c805b6841",
+      "size_bytes": 4865904,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMK&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBML.csv",
+      "retrieved_at": "2026-12-22T19:40:00.050732+00:00",
+      "sha256": "4cdae110191927a2c3bbba21235daf2099b8ce4c7ca405ba5fc54da9ee20e2d8",
+      "size_bytes": 928314,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBML&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMN.csv",
+      "retrieved_at": "2026-12-22T19:40:02.779229+00:00",
+      "sha256": "3eaf258a757677e05dc487a01bd752f988d5a738a2ee545046624d30143de1bc",
+      "size_bytes": 6275119,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMN&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMO.csv",
+      "retrieved_at": "2026-12-22T19:40:06.987016+00:00",
+      "sha256": "6967071d91a63845894ca979ffafe623084a6698c5412407f2ca4de2e66316f3",
+      "size_bytes": 6187182,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMO&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMQ.csv",
+      "retrieved_at": "2026-12-22T19:40:11.273183+00:00",
+      "sha256": "a48fc5c0c8af7f68bbe27b4844babd4f50d49d7ec46979ebcb4807ae3c621d8e",
+      "size_bytes": 6280760,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMQ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMS.csv",
+      "retrieved_at": "2026-12-22T19:40:15.808062+00:00",
+      "sha256": "4cd72cca1a3807e655e088aa125e308070c38e4fe23b2798ed54fabebd84e144",
+      "size_bytes": 4129223,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMS&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMT.csv",
+      "retrieved_at": "2026-12-22T19:40:19.198848+00:00",
+      "sha256": "cc98c5fc0b13a8e07a533996fe5c3a665dfda534a45fa79cc6f516e3aeed154c",
+      "size_bytes": 4334467,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBMY.csv",
+      "retrieved_at": "2026-12-22T19:40:22.671107+00:00",
+      "sha256": "8adaa1b13d74f2a7d26cd200dc3dcf48c0291032b29b6143620b464eb8b55243",
+      "size_bytes": 429382,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBMY&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBNF.csv",
+      "retrieved_at": "2026-12-22T19:40:25.452455+00:00",
+      "sha256": "d7f13770cf49b5195d8eacfe8e71cf9c3c485336b5e7ed9cf8437d94a0b55601",
+      "size_bytes": 4879686,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBNF&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBNM.csv",
+      "retrieved_at": "2026-12-22T19:40:29.242011+00:00",
+      "sha256": "2ec440953e8180c8b25a7d696373594be496d5ced75aee9932ed26ec8bad70c6",
+      "size_bytes": 2205708,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBNM&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBNT.csv",
+      "retrieved_at": "2026-12-22T19:40:32.373196+00:00",
+      "sha256": "a65d642a5868c319b34f884554c62c106dc1fcb5f674802fe0658262bef6f895",
+      "size_bytes": 6035061,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBNT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBOI.csv",
+      "retrieved_at": "2026-12-22T19:40:36.449502+00:00",
+      "sha256": "8db144ce6b872ef60d83c7b4f37d64a52db5701bda77e7ef80751b8efdd15fd7",
+      "size_bytes": 5975150,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBOI&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPA.csv",
+      "retrieved_at": "2026-12-22T19:40:40.552141+00:00",
+      "sha256": "57732bb8a5941d1ddaef39a7139f6ef3488bfd6787237c1003a9b1e272e423ef",
+      "size_bytes": 5556340,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPA&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPB.csv",
+      "retrieved_at": "2026-12-22T19:40:44.550166+00:00",
+      "sha256": "ab83c33aa43f60b4076ca067d44af90e6c106f6124cf19df137209ec3dac8f81",
+      "size_bytes": 3070739,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPB&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPF.csv",
+      "retrieved_at": "2026-12-22T19:40:47.745802+00:00",
+      "sha256": "6dfbb747fb63d2ca2c9fffdab36c6d143749685464671909c34d7c1f3267a078",
+      "size_bytes": 2819864,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPF&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPG.csv",
+      "retrieved_at": "2026-12-22T19:40:51.222325+00:00",
+      "sha256": "5ebd6a1e5105f40553467fd469c7998cea73f3eff579afdd46a4723283ab6243",
+      "size_bytes": 823750,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPJ.csv",
+      "retrieved_at": "2026-12-22T19:40:54.230755+00:00",
+      "sha256": "ed83090fd37f5da56ad1e3fd9c4dfbfbf91266bbb49e2a44d790dfa2187758e9",
+      "size_bytes": 6087698,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPJ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPK.csv",
+      "retrieved_at": "2026-12-22T19:40:58.387892+00:00",
+      "sha256": "631fa5892b9d41f8ed0afa0ee32a750148060b19954251bbd609fd0982f553a6",
+      "size_bytes": 3713765,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPK&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPL.csv",
+      "retrieved_at": "2026-12-22T19:41:01.723183+00:00",
+      "sha256": "7944d91dd87668250209dd18b1877a5281412f606ffea376a05f68d62df8bdef",
+      "size_bytes": 5635213,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPL&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPP.csv",
+      "retrieved_at": "2026-12-22T19:41:07.530347+00:00",
+      "sha256": "1086df727337a3b7985311eae71285ec9b9a4648e8c760071b3c6562949717a9",
+      "size_bytes": 2797903,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPS.csv",
+      "retrieved_at": "2026-12-22T19:41:10.913932+00:00",
+      "sha256": "619245aed84831c4ca35120aecd81c7e5e88bdbb0d27285ef5e08d4317b13b36",
+      "size_bytes": 6185799,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPS&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBPV.csv",
+      "retrieved_at": "2026-12-22T19:41:15.134697+00:00",
+      "sha256": "59f2d914a7de0803f30bec061f9be1bfaf7169f98ee7826616a11842c2bdd90e",
+      "size_bytes": 6277635,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBPV&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBRB.csv",
+      "retrieved_at": "2026-12-22T19:41:19.351979+00:00",
+      "sha256": "fa843d7b0a2bf258e7674448e4ea6027ce8cf259129e882817402cf3200b3f63",
+      "size_bytes": 6277128,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBRB&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBRF.csv",
+      "retrieved_at": "2026-12-22T19:41:25.581794+00:00",
+      "sha256": "845edd8c4810ead73a21e22d4168cf810e9bca52e4bd7bc56afa2eca79de2e58",
+      "size_bytes": 6385662,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBRF&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBRJ.csv",
+      "retrieved_at": "2026-12-22T19:41:29.709017+00:00",
+      "sha256": "0784197d2241bb352bb89de6e4bf45a690a7112195db869a3a2f58a3c7cf3fff",
+      "size_bytes": 6332141,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBRJ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBRP.csv",
+      "retrieved_at": "2026-12-22T19:41:33.876041+00:00",
+      "sha256": "9fcf5954ef91d25ba578e13a21d4d5de896506cb29a335654316169fc0de1fd9",
+      "size_bytes": 5745062,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBRP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSG.csv",
+      "retrieved_at": "2026-12-22T19:41:37.850670+00:00",
+      "sha256": "e728515848d9850f87c6909a449290942078b385955e37193e294257873c0da0",
+      "size_bytes": 6082595,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSJ.csv",
+      "retrieved_at": "2026-12-22T19:41:44.672241+00:00",
+      "sha256": "f6bf020e33a12553a0b873f04131f19b1519782bdbb319bf74a566443471414e",
+      "size_bytes": 5236011,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSJ&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSL.csv",
+      "retrieved_at": "2026-12-22T19:41:48.768192+00:00",
+      "sha256": "03c2567cbc77e4542ddce44c492375440cc58dda477fad6469e6aec1678c8657",
+      "size_bytes": 5875396,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSL&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSM.csv",
+      "retrieved_at": "2026-12-22T19:41:52.909064+00:00",
+      "sha256": "7844cab465d4910eabc6d8a029de0fc0af77bf7be8f005d4a82d76e04426975b",
+      "size_bytes": 4759747,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSM&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSN.csv",
+      "retrieved_at": "2026-12-22T19:41:56.634821+00:00",
+      "sha256": "1c6008bf109a83357b084987f4d2fa97b651e67354efb3ce8e8f96ecccc11f72",
+      "size_bytes": 6010054,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSN&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSP.csv",
+      "retrieved_at": "2026-12-22T19:34:57.910245+00:00",
+      "sha256": "dd4d152b9989b91069bbcfd49493d8abcd27913e03f0782e4f55046019289d6b",
+      "size_bytes": 7783263,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSP&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSR.csv",
+      "retrieved_at": "2026-12-22T19:42:02.708553+00:00",
+      "sha256": "82ced6dc46ffc13712d38ca1ec61f58833abd367e5dd2f223c09db9be00c3dc1",
+      "size_bytes": 5646985,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBSV.csv",
+      "retrieved_at": "2026-12-22T19:42:06.540688+00:00",
+      "sha256": "cf0fea24d1776385a83c55fe0afa866347ec80e7353a44e9c59e815588318cc2",
+      "size_bytes": 6396778,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBSV&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBTC.csv",
+      "retrieved_at": "2026-12-22T19:42:12.694386+00:00",
+      "sha256": "f6ed741e45562e932fc41ab8c9fc84814571e86bc59201e938ef5b1135194a5f",
+      "size_bytes": 550178,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBTC&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBTD.csv",
+      "retrieved_at": "2026-12-22T19:42:15.465605+00:00",
+      "sha256": "27042ba9b44749925e8e1a159725cc81ff573f95e5f0b3004b825bf0c7e5fec0",
+      "size_bytes": 217042,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBTD&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBTE.csv",
+      "retrieved_at": "2026-12-22T19:42:18.070670+00:00",
+      "sha256": "379ac9c5be0212c53e8efd4e8b71645e782a8ce6472fa43d495232309987cd2d",
+      "size_bytes": 5836055,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBTE&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBTF.csv",
+      "retrieved_at": "2026-12-22T19:42:22.021320+00:00",
+      "sha256": "70ea66b223d008734cbb767c91db3e456c9683f30454770d809ab643de74130c",
+      "size_bytes": 3338846,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBTF&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBTT.csv",
+      "retrieved_at": "2026-12-22T19:42:27.073002+00:00",
+      "sha256": "3f560da263d76195391443828a4cfe5947f629ff0c162a33f643314e491def3e",
+      "size_bytes": 3510897,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBTT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBTU.csv",
+      "retrieved_at": "2026-12-22T19:42:31.022674+00:00",
+      "sha256": "08d3826ed7facae5606e3dd607c4e655f49a555137471dcb3043e8192acc8a77",
+      "size_bytes": 3825667,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBTU&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBUA.csv",
+      "retrieved_at": "2026-12-22T19:42:34.474855+00:00",
+      "sha256": "717eee0d2d1ed71871de80407c2b236a5dd00d931651e33c02143bdcbbf33434",
+      "size_bytes": 1999068,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBUA&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBUF.csv",
+      "retrieved_at": "2026-12-22T19:42:38.138843+00:00",
+      "sha256": "d87bd25b6de7784c2ba2da1154ba746772262837f585d1323fc18d744ce2cc11",
+      "size_bytes": 3786776,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBUF&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBUG.csv",
+      "retrieved_at": "2026-12-22T19:42:42.584619+00:00",
+      "sha256": "b029241dafa51e04ee85847f860822a1f119ef67d26f0c4511f50135b8dad370",
+      "size_bytes": 1721,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBUG&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBUL.csv",
+      "retrieved_at": "2026-12-22T19:42:44.606580+00:00",
+      "sha256": "a91c73cb8700944b521602716253ad920bb25661d14feb17dac0e766b715d748",
+      "size_bytes": 5733760,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBUL&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBUR.csv",
+      "retrieved_at": "2026-12-22T19:42:49.062587+00:00",
+      "sha256": "58088ad546d5360321d73e6b4a79638d982aa0741bb91849f48bea937ae4af9b",
+      "size_bytes": 5563084,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBUR&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBUY.csv",
+      "retrieved_at": "2026-12-22T19:42:53.027133+00:00",
+      "sha256": "052f23342e649df0a5278e5e584fe1254f0db04b69927a237d53f88168e73424",
+      "size_bytes": 3066458,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBUY&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBVH.csv",
+      "retrieved_at": "2026-12-22T19:43:00.681977+00:00",
+      "sha256": "9ab34c6ab06600fe7614fe4caca99896017e6970b8c5cadfd4c2dbbce323d730",
+      "size_bytes": 3208687,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBVH&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBVT.csv",
+      "retrieved_at": "2026-12-22T19:43:04.130910+00:00",
+      "sha256": "863c9b7f2b1d201ebcf8e265eff5771bad9ee81914ddf3e586d96e424cd78ff8",
+      "size_bytes": 6035173,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBVT&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/iem_asos_metar/SBYS.csv",
+      "retrieved_at": "2026-12-22T19:43:08.210460+00:00",
+      "sha256": "d08dc6e48e8fd75bf2b5ada03a9377e312dbb58032f36e977228736df10f3c35",
+      "size_bytes": 4316175,
+      "source": "iem_asos_metar",
+      "source_url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=SBYS&data=all&year1=2023&month1=1&day1=1&year2=2026&month2=12&day2=23&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no"
+    },
+    {
+      "relative_path": "data/raw/ourairports/airports.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "8de02b2b84e2188775173fc6b12e6efcc0a9f0266101df4171c5a2078d452f96",
+      "size_bytes": 12791881,
+      "source": "ourairports",
+      "source_url": "https://davidmegginson.github.io/ourairports-data/airports.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_01.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "d4736ab669f210f11edccacde87b915d999fef091c7d3fdd0a2f654be8b2e5e3",
+      "size_bytes": 26047812,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_01.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_02.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "d85e34c28040e04d29ecf7ccbabf9788a747b54cc7724af4a101f141aaba31bb",
+      "size_bytes": 22123951,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_02.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_03.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "8de356b122d7e3c1af7b1fe72b92efb10e7dddc3e8cd5baf74ddfbb2c2fa1300",
+      "size_bytes": 24672074,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_03.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_04.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "fba4693e285b680064b5c9eb12115ce4622351ae5d11174dbc24ee8c274b9749",
+      "size_bytes": 23225281,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_04.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_05.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "24fadf746dfd2d0473d1c32327ffd2338d15385f6c907e766471d9fb0595ed80",
+      "size_bytes": 24589390,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_05.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_06.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "210060d50153ef7e0e79829a6a78ff6d0642214bd5fb02caa8bfc60f883d25a0",
+      "size_bytes": 23873524,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_06.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_07.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "3b1f8b9dd3006a97a028c6dd8f14f24466ddb8b9468801a436379ff7b8a4cd86",
+      "size_bytes": 26194402,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_07.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_08.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "62f031fb8aec74c2a2839970509ddbadc0b4e8d7ef727d715b42b47f1fa50203",
+      "size_bytes": 25677946,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_08.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_09.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "9e2f235360a44cd69ea77bff44a508d627e513a0a8f1229b023931d2e6bdc059",
+      "size_bytes": 24303622,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_09.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_10.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "d54f9bf7ebd10f309c404249ff3406e39082ed0d8c1ecb057e6d371575bc3d46",
+      "size_bytes": 24920156,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_10.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_11.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "47f3faf3a1c5e2a4f135ba674a0a74abe6594ae8aa92313d9399024d221ad0e8",
+      "size_bytes": 23702879,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_11.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2023/VRA_2023_12.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "7654a6c1a3d86e540e750f774ccbda0538b1c2e525b48593b7ec7ee2818c1ac7",
+      "size_bytes": 25191990,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2023/VRA_2023_12.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_01.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "f7b60fd02d401918146c5fff06d0513e0ffaf08551b9a35d174efda9d319cdec",
+      "size_bytes": 26363353,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_01.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_02.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "388ff868b345aac3a752360aaceed7287d3bcecf190a12f9d72ca705e96e6970",
+      "size_bytes": 23447891,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_02.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_03.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "c64bfda862efacb37db6a287dd0d8b6a4e1db3baa353bb65a03143894f3dc5d6",
+      "size_bytes": 24822098,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_03.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_04.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "ab9b60e2ead2516b9aaed88aa3c6f08d2ff9736428271f43c3cc487a6ac7de4d",
+      "size_bytes": 24576020,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_04.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_05.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "8ab1b7a7cf4da6ccbd7a20d947fc8f2064f6c87fd75260d5929572190d64e1de",
+      "size_bytes": 24042947,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_05.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_06.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "8feed0bf41fc359efb914362598c276913ddb3a90edfaba61666a86b845a444a",
+      "size_bytes": 23799108,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_06.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_07.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "8df5bc6632c0680b1c946408370924179425b9fc9b7f469cae8260fb088108b0",
+      "size_bytes": 26920113,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_07.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_08.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "f72a13b912f0f03460a278fe7f23121ca3d9f13942438f97d82f8559b96715e0",
+      "size_bytes": 26160469,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_08.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_09.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "3a8223344056482326b168bf8d9afdcf651bf4708a50426d726e200f7911be66",
+      "size_bytes": 25039297,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_09.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_10.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "d255badcb2ca704a3d51cd72e886719a4db2b8a642a30e3b72072cc7b000bba8",
+      "size_bytes": 25832013,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_10.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_11.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "c46b6f6d30094dc7317155725169aaf58d0d42a2f9c19e5d6e866b3115b75ac3",
+      "size_bytes": 24588780,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_11.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2024/VRA_2024_12.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "d81144c49b3b4fb186d38484bd1c6a345483eb0f6986c313f9abb4f6a0a6269f",
+      "size_bytes": 26444316,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2024/VRA_2024_12.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_01.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "c2a4d2a2b48e0345b3cf0bfe1142a75f0ebf2eab4e32fba375868086485e1f77",
+      "size_bytes": 27730153,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_01.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_02.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "b7b704c31390619ea2670f79e9c5fab40f03e56b269b7f7763a092c9aff0600e",
+      "size_bytes": 24506861,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_02.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_03.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "900badfa6f6758bd0fdc3c805e5a769c1a82ad6e671afa34fcdf5ba5fdef1891",
+      "size_bytes": 25564806,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_03.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_04.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "6b7f2149f4fa234560c2a0cf64a20062041ce06042f8d8655ffca5021d854ac2",
+      "size_bytes": 24999271,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_04.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_05.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "0fd62e65e76f60fd446a9da3a30054b706eecc8d14284ecaaed749926ed9159e",
+      "size_bytes": 29655136,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_05.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_06.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "0f7a82849169fb871da94a94acec2a31edb2241384be790d2a11cd07924f9144",
+      "size_bytes": 25199893,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_06.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_07.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "5ca663a3e058c29d62a44ad6e8f9250868368fd4a5ce1124b5af4b8a25bcdf31",
+      "size_bytes": 27388590,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_07.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_08.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "a0f6604274e54b574df61dbc0f4e7323124d62fb092ea9193debdecac364a4ed",
+      "size_bytes": 26425359,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_08.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_09.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "0fd51bdfa7441086ea16b80c391ef9683949c448646bfd798524361e80658b73",
+      "size_bytes": 25641849,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_09.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_10.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "54013671b95861db936bf4296ba1e8c9fdeb63cc260b5a3d6aac51e1a2b93825",
+      "size_bytes": 26307331,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_10.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_11.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "20eae0528a278b30466f7a1dc08d80fc905a96b00e7dbf6a0acd1c4263e40d1e",
+      "size_bytes": 25345892,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_11.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2025/VRA_2025_12.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "a2970880f99b23d3c9d92a809163990484a5b18826cbdb32d43bcf8a7e674d05",
+      "size_bytes": 27589233,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2025/VRA_2025_12.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_01.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "008439010d0e02381abcee10aada5a5cf15aabb1e55743ac93054816e6bec24c",
+      "size_bytes": 28732917,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_01.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_02.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "07d3b8b5beff8f44de61bfd3c693dd7a4eebed67c722a3fadcf76e632bc222cb",
+      "size_bytes": 24913563,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_02.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_03.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "f61bb01f48a9c7b50bd534df66f0572c8f6e31b864d5936b7593d5a1d1233e50",
+      "size_bytes": 27258958,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_03.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_04.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "e4b660b6815be3c5854585fb826a4fdb5cad1a76c8a77efa66867355341311a8",
+      "size_bytes": 25103646,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_04.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_05.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "438c3a3c8dcd83ae1a855524af1cd0276fccf3542dcff4874f8b07c97518cd7d",
+      "size_bytes": 25684082,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_05.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_06.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "cef44eb6b98f983c95a6bffda3d2cb23d12da41d2f1fcdcc95e0f4ca58a2c09c",
+      "size_bytes": 25333963,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_06.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_07.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "51c7781b1e3bb909884d02d1f0755d9c1d7c4dec3c1e159b80f5e070157a695d",
+      "size_bytes": 28032308,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_07.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_08.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "dac871276a062e43e88ac4f11388024cb326edaab0d474123e58f9425306d4bc",
+      "size_bytes": 27584629,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_08.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_09.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "85f067c0ccb77f6816a2371b1f9e2997f2a0092233eec27d0cefd245b462ea6c",
+      "size_bytes": 26850750,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_09.csv"
+    },
+    {
+      "relative_path": "data/raw/vra/2026/VRA_2026_10.csv",
+      "retrieved_at": "2026-12-26T19:07:12+00:00",
+      "sha256": "0c450456e71a5bf1e3d8d40b3fecfb08decd0f15a8fd37496b83266d762e80bf",
+      "size_bytes": 27182411,
+      "source": "anac_vra",
+      "source_url": "https://siros.anac.gov.br/siros/registros/diversos/vra/2026/VRA_2026_10.csv"
+    }
+  ],
+  "holiday_calendar": {
+    "country": "BR",
+    "license": "MIT",
+    "package": "holidays",
+    "source_type": "python_package",
+    "url": "https://github.com/vacanza/holidays",
+    "version": "0.111"
+  },
+  "schema_version": 1
+}

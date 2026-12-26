@@ -1,0 +1,150 @@
+"""Command-line entrypoint for ``make data``, ``make manifest``, and ``make verify-data``."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from flight_ml.infrastructure.data.acquisition import HashConflictError, acquire_raw_data
+from flight_ml.infrastructure.data.manifest import (
+    DEFAULT_MANIFEST_REL_PATH,
+    DataManifestError,
+    build_manifest,
+    read_manifest,
+    verify_manifest,
+    write_manifest,
+)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="flight-data",
+        description="Acquire raw datasets, generate data/manifest.json, and verify SHA-256 hashes.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path.cwd(),
+        help="Repository root directory (defaults to current working directory).",
+    )
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to manifest file (defaults to <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    acquire_parser = subparsers.add_parser(
+        "acquire",
+        help="Populate missing raw datasets idempotently without overwriting existing files.",
+    )
+    acquire_parser.add_argument(
+        "--discover-stations",
+        action="store_true",
+        help="Query all Brazilian VRA stations against IEM instead of only manifest stations.",
+    )
+
+    manifest_parser = subparsers.add_parser(
+        "manifest",
+        help="Generate or update data/manifest.json from consumed raw inputs in data/raw/.",
+    )
+    manifest_parser.add_argument(
+        "--allow-hash-change",
+        action="store_true",
+        help="Allow updating SHA-256 entries that changed relative to the existing manifest.",
+    )
+
+    subparsers.add_parser(
+        "verify",
+        help="Verify every file in data/manifest.json exists and matches size and SHA-256.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the requested subcommand and return a POSIX exit code."""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    repo_root: Path = args.repo_root.resolve()
+    manifest_path: Path = (
+        args.manifest.resolve()
+        if args.manifest is not None
+        else repo_root / DEFAULT_MANIFEST_REL_PATH
+    )
+
+    try:
+        if args.command == "acquire":
+            report = acquire_raw_data(
+                repo_root,
+                manifest_path=manifest_path,
+                discover_stations=bool(args.discover_stations),
+            )
+            print(
+                f"Acquisition summary: downloaded={len(report.downloaded)} "
+                f"skipped_verified={len(report.skipped_verified)} "
+                f"skipped_existing={len(report.skipped_existing)} "
+                f"unavailable_stations={len(report.unavailable_stations)} "
+                f"failed={len(report.failed)}"
+            )
+            if report.unavailable_stations:
+                print(
+                    "IEM stations with no observations (sem_registros): "
+                    + ", ".join(report.unavailable_stations)
+                )
+            if not report.ok:
+                for rel_path, reason in report.failed:
+                    print(f"ERROR {rel_path}: {reason}", file=sys.stderr)
+                return 1
+            return 0
+
+        if args.command == "manifest":
+            existing = read_manifest(manifest_path) if manifest_path.is_file() else None
+            manifest = build_manifest(
+                repo_root,
+                existing_manifest=existing,
+                allow_hash_change=bool(args.allow_hash_change),
+            )
+            write_manifest(manifest, manifest_path)
+            display_path = (
+                manifest_path.relative_to(repo_root)
+                if manifest_path.is_relative_to(repo_root)
+                else manifest_path
+            )
+            print(
+                f"Wrote {display_path} "
+                f"with {len(manifest.files)} consumed source files "
+                f"(holidays=={manifest.holiday_calendar.version})."
+            )
+            return 0
+
+        if args.command == "verify":
+            manifest = read_manifest(manifest_path)
+            result = verify_manifest(manifest, repo_root)
+            if not result.ok:
+                print(
+                    f"Data verification FAILED: {len(result.failures)} of {result.checked_count} "
+                    "file(s) failed integrity checks:",
+                    file=sys.stderr,
+                )
+                for failure in result.failures:
+                    print(f"  {failure.format_line()}", file=sys.stderr)
+                return 1
+            print(
+                f"Data verification OK: {result.checked_count} consumed source files matched "
+                f"byte size and SHA-256 (holidays=={manifest.holiday_calendar.version})."
+            )
+            return 0
+    except (HashConflictError, DataManifestError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

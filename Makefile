@@ -1,4 +1,4 @@
-.PHONY: help install lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -7,6 +7,15 @@ help: ## Show available targets
 
 install: ## Install Python dependencies via uv
 	uv sync
+
+data: ## Acquire missing raw source data idempotently (skips existing files)
+	uv run python -m flight_ml.infrastructure.data.cli acquire
+
+manifest: ## Generate or update data/manifest.json from consumed raw inputs
+	uv run python -m flight_ml.infrastructure.data.cli manifest
+
+verify-data: ## Verify all consumed source files against data/manifest.json
+	uv run python -m flight_ml.infrastructure.data.cli verify
 
 lint: ## Run Ruff linter
 	uv run ruff check src tests
