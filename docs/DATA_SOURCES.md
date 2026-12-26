@@ -163,3 +163,19 @@ All figures below were measured directly against the manifest-verified raw files
     2. `AZU 9103` (`SBCF -> SBMO`, `19/07/2025 03:15`): `CANCELADO` at `VRA_2025_07.csv:18836` vs. `REALIZADO` at `VRA_2025_07.csv:19591`.
     3. `AZU 9103` (`SBCF -> SBMO`, `26/07/2025 03:05`): `CANCELADO` at `VRA_2025_07.csv:24608` vs. `REALIZADO` at `VRA_2025_07.csv:25366`.
   - Removing those `3` flights that actually operated (`REALIZADO` takes precedence over `CANCELADO` under deterministic flight-key deduplication) reproduces the v1 reference count of **`60,697`** exactly. Zero `REALIZADO`/`CANCELADO` collisions occur in the `10` Jan–Oct/2026 CSVs.
+
+---
+
+## 6. Synthetic CI Fixtures (`M0-09`)
+
+To let CI and offline test suites exercise the full ingestion, sanitization, empirical audit, temporal split, feature, and serving pipelines without committing any real ANAC, IEM, or OurAirports record to Git, [`src/flight_ml/infrastructure/data/synthetic.py`](../src/flight_ml/infrastructure/data/synthetic.py) provides a pure-stdlib, seeded fixture generator:
+
+```bash
+uv run python -m flight_ml.infrastructure.data.cli synthetic --output /tmp/synth-fixtures --seed 20261226
+```
+
+### Properties & Embedded Defects
+- **Exact upstream schemas:** emits semicolon-delimited 21-column ANAC VRA monthly CSVs (`data/raw/vra/{YYYY}/VRA_{YYYY}_{MM}.csv`, including UTF-8 BOM on `VRA_2026_10.csv`), 30-column comma-delimited IEM ASOS-METAR CSVs (`data/raw/iem_asos_metar/<STATION>.csv`), 19-column OurAirports `airports.csv`, and 3-column synthetic Brazilian holiday fixtures (`data/raw/holidays/br_holidays.csv`).
+- **Byte-identical reproducibility:** identical seeds produce byte-for-byte identical trees across runs; fixtures are generated on demand under temporary test directories (via the `synthetic_raw_dataset` pytest fixture) and are never tracked in Git under `data/raw/`.
+- **Zero-copy provenance:** every record is constructed programmatically from fictional airlines (`SXA`, `SXB`, `SXC`), synthetic airport IDs (`>= 900001`) and names, `RMK SYNTH` METAR remarks, and synthetic holiday labels.
+- **Carried defects & boundaries:** trailing-space `skyc1 == 'VV '` (including missing `skyl1 == 'M'`), operational ceilings present only in layers `2`, `3`, and `4`, non-Brazilian station exclusion (`LPPT.csv`), missing-METAR Brazilian airport (`SBAC`), out-of-window rows inside `VRA_2026_10.csv` (`Partida Prevista = 01/11/2026 01:00`) and `VRA_2024_12.csv`, 100%-null `CANCELADO` flights, exact and same-key duplicates, a `REALIZADO`/`CANCELADO` key collision, isolated values just inside and just outside every sanitization range (`arr_delay_min`/`dep_delay_min` at `-121`/`-120`/`+2880`/`+2881`, `dur_act_min` at `9`/`10`/`720`/`721`, plus non-`N`, non-BR, non-`0` DI, and non-`REALIZADO` rows), and clean target boundary delays of **`15`**, **`16`**, **`45`**, **`46`**, **`60`**, and **`61`** minutes.

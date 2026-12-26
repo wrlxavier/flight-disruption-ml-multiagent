@@ -18,6 +18,10 @@ from flight_ml.infrastructure.data.manifest import (
     verify_manifest,
     write_manifest,
 )
+from flight_ml.infrastructure.data.synthetic import (
+    DEFAULT_SYNTHETIC_SEED,
+    generate_synthetic_dataset,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -74,6 +78,23 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="as_json",
         help="Emit the audit report as formatted JSON instead of human-readable text.",
+    )
+
+    synthetic_parser = subparsers.add_parser(
+        "synthetic",
+        help="Generate seeded synthetic VRA, METAR, airport, and holiday fixtures.",
+    )
+    synthetic_parser.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="Target directory where synthetic data/raw/ fixtures will be written.",
+    )
+    synthetic_parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_SYNTHETIC_SEED,
+        help=f"Deterministic RNG seed (default: {DEFAULT_SYNTHETIC_SEED}).",
     )
     return parser
 
@@ -159,6 +180,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(audit_report.to_dict(), indent=2, sort_keys=True))
             else:
                 print(audit_report.format_text())
+            return 0
+
+        if args.command == "synthetic":
+            summary = generate_synthetic_dataset(args.output, seed=int(args.seed))
+            print(
+                f"Generated synthetic dataset at {summary.output_dir} (seed={summary.seed}): "
+                f"vra_files={len(summary.vra_files)} ({summary.total_vra_rows} rows), "
+                f"metar_files={len(summary.metar_files)} ({summary.total_metar_rows} rows), "
+                f"airports={summary.total_airports}, holidays={summary.total_holidays}"
+            )
             return 0
     except (HashConflictError, DataManifestError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
