@@ -5,7 +5,9 @@ description = "Predictive Aviation Risk & Duty of Care Orchestrator for B2B Corp
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "holidays>=0.111",
+]
 
 [dependency-groups]
 dev = [

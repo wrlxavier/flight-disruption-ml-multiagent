@@ -9,6 +9,12 @@ from typing import Any
 
 import pytest
 
+from flight_ml.infrastructure.data.synthetic import (
+    DEFAULT_SYNTHETIC_SEED,
+    SyntheticDatasetSummary,
+    generate_synthetic_dataset,
+)
+
 NETWORK_BLOCKED_MARKERS = frozenset({"unit", "architecture", "leakage"})
 
 _DIR_TO_MARKER: dict[str, str] = {
@@ -52,6 +58,15 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 def network_blocked_error() -> type[RuntimeError]:
     """Expose the exact exception class raised when outbound network is blocked."""
     return OutboundNetworkBlockedError
+
+
+@pytest.fixture
+def synthetic_raw_dataset(tmp_path: Path) -> SyntheticDatasetSummary:
+    """Materialize a deterministic seeded synthetic raw dataset tree under ``tmp_path``."""
+    return generate_synthetic_dataset(
+        tmp_path / "synthetic_repo",
+        seed=DEFAULT_SYNTHETIC_SEED,
+    )
 
 
 @pytest.fixture(autouse=True)
