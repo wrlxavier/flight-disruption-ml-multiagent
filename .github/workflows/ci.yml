@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - main
+  push:
+    branches:
+      - dev
+      - staging
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, typecheck, audit, and offline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned uv with dependency cache
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.17"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up pinned Python interpreter
+        run: uv python install
+
+      - name: Sync locked dependencies
+        run: uv sync --locked
+
+      - name: Run Ruff lint
+        run: uv run ruff check src tests
+
+      - name: Run Ruff format check
+        run: uv run ruff format --check src tests
+
+      - name: Run mypy (strict)
+        run: uv run mypy src tests
+
+      - name: Run dependency vulnerability audit
+        run: uv run pip-audit --skip-editable
+
+      - name: Run unit, architecture, and leakage tests
+        run: uv run pytest -m "unit or architecture or leakage"
