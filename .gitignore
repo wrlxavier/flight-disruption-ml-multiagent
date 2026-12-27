@@ -221,3 +221,43 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ------------------------------------------------------------------------------
+# Project-specific ignores (data, MLflow, LLM recordings, local secrets)
+# ------------------------------------------------------------------------------
+
+# Raw, interim, and processed data (never commit ANAC/IEM/OurAirports datasets;
+# keep .gitkeep placeholders and data/manifest.json tracked)
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/vra/
+!data/raw/iem_asos_metar/
+!data/raw/ourairports/
+data/raw/vra/*
+!data/raw/vra/.gitkeep
+data/raw/iem_asos_metar/*
+!data/raw/iem_asos_metar/.gitkeep
+data/raw/ourairports/*
+!data/raw/ourairports/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Local LLM recordings derived from real data (file cache)
+data/recordings/
+recordings/
+.llm_cache/
+llm_cache/
+
+# MLflow local SQLite store and artifacts
+mlruns/
+mlartifacts/
+mlflow.db
+mlflow.db-shm
+mlflow.db-wal
+
+# Environment files (keep .env.example tracked)
+.env.*
+!.env.example
+
