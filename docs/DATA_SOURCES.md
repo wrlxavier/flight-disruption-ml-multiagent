@@ -179,3 +179,68 @@ uv run python -m flight_ml.infrastructure.data.cli synthetic --output /tmp/synth
 - **Byte-identical reproducibility:** identical seeds produce byte-for-byte identical trees across runs; fixtures are generated on demand under temporary test directories (via the `synthetic_raw_dataset` pytest fixture) and are never tracked in Git under `data/raw/`.
 - **Zero-copy provenance:** every record is constructed programmatically from fictional airlines (`SXA`, `SXB`, `SXC`), synthetic airport IDs (`>= 900001`) and names, `RMK SYNTH` METAR remarks, and synthetic holiday labels.
 - **Carried defects & boundaries:** trailing-space `skyc1 == 'VV '` (including missing `skyl1 == 'M'`), operational ceilings present only in layers `2`, `3`, and `4`, non-Brazilian station exclusion (`LPPT.csv`), missing-METAR Brazilian airport (`SBAC`), out-of-window rows inside `VRA_2026_10.csv` (`Partida Prevista = 01/11/2026 01:00`) and `VRA_2024_12.csv`, 100%-null `CANCELADO` flights, exact and same-key duplicates, a `REALIZADO`/`CANCELADO` key collision, isolated values just inside and just outside every sanitization range (`arr_delay_min`/`dep_delay_min` at `-121`/`-120`/`+2880`/`+2881`, `dur_act_min` at `9`/`10`/`720`/`721`, plus non-`N`, non-BR, non-`0` DI, and non-`REALIZADO` rows), and clean target boundary delays of **`15`**, **`16`**, **`45`**, **`46`**, **`60`**, and **`61`** minutes.
+
+---
+
+## 7. VRA Sanitization, Deduplication Rule & Row-Count Funnel (`M1-01`)
+
+ANAC VRA monthly CSVs are sanitized deterministically with Polars via [`src/flight_ml/infrastructure/data/vra_sanitizer.py`](../src/flight_ml/infrastructure/data/vra_sanitizer.py):
+
+```bash
+make sanitize-vra
+# Machine-readable funnel JSON:
+uv run python -m flight_ml.infrastructure.data.cli sanitize-vra --json
+```
+
+All outputs are written atomically to git-ignored `data/interim/`:
+- `data/interim/vra_clean.parquet` — clean operated population for ML modeling, targets, and causal network features.
+- `data/interim/vra_scheduled.parquet` — full domestic regular scheduled population (including `CANCELADO` flights, intentionally omitting `dep_act_utc`, `arr_act_utc`, `dep_delay_min`, `arr_delay_min`, and `dur_act_min`) for blind 2026 replay, backup flight search, and historical cancellation rates without hindsight bias.
+- `data/interim/vra_sanitization_funnel.json` — per-rule row-count funnel and SHA-256 DataFrame content hashes.
+
+### 7.1 Uniform BRT $\to$ UTC Conversion
+Brazil abolished daylight saving time in 2019 (Decree No. 9,772/2019), so all 2023–2026 ANAC VRA timestamps observe UTC−03:00 uniformly. Every VRA timestamp (`dep_sched_utc`, `arr_sched_utc`, `dep_act_utc`, `arr_act_utc`) is converted from tz-naive BRT to `Datetime("us", "UTC")` through a single function: `brt_to_utc()` (`+3 h` offset followed by `"UTC"` timezone tagging).
+
+### 7.2 Deterministic Deduplication Key & Tie-Break Rule
+- **Deduplication key:** `(airline_icao, flight_number, origin_icao, dest_icao, dep_sched_utc)` (materialized as `flight_key = "<airline>_<flight_number>_<orig>_<dest>_<YYYYMMDDTHHMMZ>"`).
+- **Tie-break rule (content-only, invariant to input file or row order):**
+  1. **Flight status:** `REALIZADO` (`rank 0`) beats `CANCELADO` (`rank 1`), resolving the `3` audited `REALIZADO`/`CANCELADO` collisions in 2023–2025 consistently across both tables.
+  2. **Numeric range validity:** rows whose `dep_delay_min` (`[-120, +2880]`), `arr_delay_min` (`[-120, +2880]`), and `dur_act_min` (`[10, 720]`) are all valid (`rank 0`) beat out-of-range or null-actual rows (`rank 1`).
+  3. **Metadata completeness:** higher non-null count across `(dep_act_utc, arr_act_utc, codeshare, equipment_model, seat_count, justification, reference_date)`.
+  4. **Lexical tie-breaker (ascending, `nulls_last=True`):** `(reference_date, arr_sched_utc, dep_act_utc, arr_act_utc, equipment_model, seat_count, codeshare, airline_name)`.
+- Both output tables are deterministically sorted by `(dep_sched_utc, airline_icao, flight_number, origin_icao, dest_icao)` before hashing and writing.
+
+### 7.3 Aggregate Row-Count Funnel (46 Raw VRA CSVs, Jan/2023–Oct/2026)
+
+#### Clean Operated Population (`vra_clean.parquet`)
+
+| Sequential Rule | Condition | Rows Before | Rows Excluded | % Excluded | Rows After | % of Raw |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `raw_input` | All raw rows across 46 VRA CSVs | `3,824,874` | `0` | `0.00%` | `3,824,874` | `100.00%` |
+| `line_type_n` | `Tipo Linha == 'N'` | `3,824,874` | `748,176` | `19.56%` | `3,076,698` | `80.44%` |
+| `br_airports` | `origin_icao` & `dest_icao` in BR (OurAirports) | `3,076,698` | `50` | `0.00%` | `3,076,648` | `80.44%` |
+| `di_code_0` | `Código DI == '0'` | `3,076,648` | `86,055` | `2.80%` | `2,990,593` | `78.19%` |
+| `status_realizado` | `Situação Voo == 'REALIZADO'` | `2,990,593` | `72,493` | `2.42%` | `2,918,100` | `76.29%` |
+| `valid_timestamps` | Non-null keys and scheduled/actual timestamps | `2,918,100` | `0` | `0.00%` | `2,918,100` | `76.29%` |
+| `dep_delay_range` | `dep_delay_min` in `[-120, +2880]` | `2,918,100` | `948` | `0.03%` | `2,917,152` | `76.27%` |
+| `arr_delay_range` | `arr_delay_min` in `[-120, +2880]` | `2,917,152` | `9` | `0.00%` | `2,917,143` | `76.27%` |
+| `dur_act_range` | `dur_act_min` in `[10, 720]` | `2,917,143` | `27` | `0.00%` | `2,917,116` | `76.27%` |
+| `deduplicated` | Deterministic flight-key deduplication | `2,917,116` | `10` | `0.00%` | **`2,917,106`** | `76.27%` |
+
+#### Scheduled Population Including Cancellations (`vra_scheduled.parquet`)
+
+| Sequential Rule | Condition | Rows Before | Rows Excluded | % Excluded | Rows After | % of Raw |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `raw_input` | All raw rows across 46 VRA CSVs | `3,824,874` | `0` | `0.00%` | `3,824,874` | `100.00%` |
+| `line_type_n` | `Tipo Linha == 'N'` | `3,824,874` | `748,176` | `19.56%` | `3,076,698` | `80.44%` |
+| `br_airports` | `origin_icao` & `dest_icao` in BR (OurAirports) | `3,076,698` | `50` | `0.00%` | `3,076,648` | `80.44%` |
+| `di_code_0` | `Código DI == '0'` | `3,076,648` | `86,055` | `2.80%` | `2,990,593` | `78.19%` |
+| `status_scheduled` | `Situação Voo in {'REALIZADO', 'CANCELADO'}` | `2,990,593` | `0` | `0.00%` | `2,990,593` | `78.19%` |
+| `valid_scheduled_timestamps` | Non-null keys and scheduled timestamps | `2,990,593` | `0` | `0.00%` | `2,990,593` | `78.19%` |
+| `deduplicated` | Deterministic dedup (`REALIZADO` beats `CANCELADO`) | `2,990,593` | `22` | `0.00%` | **`2,990,571`** | `78.19%` |
+
+- **Scheduled population composition:** `2,918,081` `REALIZADO` + `72,490` `CANCELADO` (`60,697` in 2023–2025 + `11,793` in 2026 — exact match to Section 5.3).
+- **Period breakdown of `vra_clean.parquet` strictly by `dep_sched` BRT** (reconciling M1 exit criteria):
+  - `2023–2024`: `1,501,561` (`1,497,642` on `2023-01-01` through `2024-12-29` BRT after the 48-hour purge)
+  - `2025`: **`769,429`** *(exact match to M1 reference `769,429`)*
+  - `Jan–Oct/2026`: **`646,115`** *(exact match to M1 reference `646,115`)*
+  - `Nov/2026+`: `1` (audited out-of-window row inside `VRA_2026_10.csv`, intentionally retained by sanitization and excluded strictly by timestamp in M1-04 temporal splits).

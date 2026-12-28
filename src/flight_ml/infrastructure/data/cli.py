@@ -22,6 +22,7 @@ from flight_ml.infrastructure.data.synthetic import (
     DEFAULT_SYNTHETIC_SEED,
     generate_synthetic_dataset,
 )
+from flight_ml.infrastructure.data.vra_sanitizer import sanitize_vra_dataset
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -95,6 +96,23 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_SYNTHETIC_SEED,
         help=f"Deterministic RNG seed (default: {DEFAULT_SYNTHETIC_SEED}).",
+    )
+
+    sanitize_vra_parser = subparsers.add_parser(
+        "sanitize-vra",
+        help="Sanitize raw ANAC VRA CSVs with Polars into clean and scheduled Parquet tables.",
+    )
+    sanitize_vra_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Output directory for Parquet and funnel files (default: <repo-root>/data/interim).",
+    )
+    sanitize_vra_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the sanitization funnel as formatted JSON instead of human-readable text.",
     )
     return parser
 
@@ -190,6 +208,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"metar_files={len(summary.metar_files)} ({summary.total_metar_rows} rows), "
                 f"airports={summary.total_airports}, holidays={summary.total_holidays}"
             )
+            return 0
+
+        if args.command == "sanitize-vra":
+            sanitize_result = sanitize_vra_dataset(
+                repo_root,
+                output_dir=args.output_dir,
+                write_outputs=True,
+            )
+            if args.as_json:
+                print(json.dumps(sanitize_result.funnel.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(sanitize_result.funnel.format_text())
+                if sanitize_result.clean_parquet_path is not None:
+                    print(f"\nWrote clean table:     {sanitize_result.clean_parquet_path}")
+                if sanitize_result.scheduled_parquet_path is not None:
+                    print(f"Wrote scheduled table: {sanitize_result.scheduled_parquet_path}")
+                if sanitize_result.funnel_json_path is not None:
+                    print(f"Wrote funnel JSON:     {sanitize_result.funnel_json_path}")
             return 0
     except (HashConflictError, DataManifestError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
