@@ -244,3 +244,48 @@ Brazil abolished daylight saving time in 2019 (Decree No. 9,772/2019), so all 20
   - `2025`: **`769,429`** *(exact match to M1 reference `769,429`)*
   - `Jan–Oct/2026`: **`646,115`** *(exact match to M1 reference `646,115`)*
   - `Nov/2026+`: `1` (audited out-of-window row inside `VRA_2026_10.csv`, intentionally retained by sanitization and excluded strictly by timestamp in M1-04 temporal splits).
+
+---
+
+## 8. METAR, Aerodromes, and Holidays Ingestion (`M1-02`)
+
+Brazilian METAR bulletins, OurAirports aerodromes, and statutory holidays are ingested deterministically with Polars via [`src/flight_ml/infrastructure/data/auxiliary_ingestion.py`](../src/flight_ml/infrastructure/data/auxiliary_ingestion.py):
+
+```bash
+make ingest-auxiliary
+# Machine-readable JSON report (including per-airport scheduled-flight coverage):
+uv run python -m flight_ml.infrastructure.data.cli ingest-auxiliary --json
+```
+
+All outputs are written atomically to git-ignored `data/interim/`:
+- `data/interim/metar_br.parquet` — cleaned Brazilian ASOS-METAR observations sorted by `(aerodrome_icao, valid_utc)`.
+- `data/interim/aerodromes_br.parquet` — Brazilian OurAirports aerodromes (`iso_country == 'BR'`) enriched with `canonical_icao`, `has_metar_station`, `metar_station_id`, and `metar_observation_count`.
+- `data/interim/holidays_br.parquet` — Brazilian federal statutory holidays (`39` unique dates across `2023–2026` from `holidays==0.111`).
+- `data/interim/metar_coverage_report.json` — station-to-ICAO mappings, documented units, per-airport and aggregate scheduled-flight coverage, and SHA-256 DataFrame content hashes.
+
+### 8.1 Cloud Layers, `ceiling_ft`, Visibility Units, and `has_fog_mist`
+- **Mandatory whitespace stripping before ceiling computation:** `.str.strip_chars()` (and `.str.to_uppercase()`) is applied to every `skyc1..4` column **before** missing-token normalization (`""`, `"M"` $\to$ `null`) and before computing `ceiling_ft`, preserving all **`12,843`** audited `'VV '` vertical-visibility observations.
+- **Four-layer retention and lowest operational ceiling:** all four cloud-cover and cloud-base columns (`skyc1..4`, `skyl1..4`) are retained; `ceiling_ft` is computed via `pl.min_horizontal` across layers `1..4` where `skyc{i} in {'BKN', 'OVC', 'VV'}` and `skyl{i} >= 0`, yielding **`964,188`** non-null ceilings (exact 1-to-1 match with Section 5.1) and picking the lowest ceiling even on the `3` raw records where layer 2 reports a lower altitude than layer 1.
+- **Documented meteorological units:**
+
+| Column(s) | Unit / Type | Derivation & Handling |
+| --- | --- | --- |
+| `ceiling_ft`, `skyl1..4` | feet AGL (`ft`) | Lowest valid `BKN` / `OVC` / `VV` layer across `skyc1..4`; `"M"` $\to$ `null` |
+| `visibility_sm` | statute miles (`SM`) | Native IEM ASOS `vsby`; `"M"` or `< 0` $\to$ `null` |
+| `visibility_m` | meters (`m`) | Exact conversion `visibility_sm * 1609.344` |
+| `has_fog_mist` | boolean (`bool`) | `True` when `wxcodes` matches WMO/ICAO fog (`FG`, incl. `BCFG`, `VCFG`, `MIFG`, `PRFG`, `FZFG`, intensity prefixes) or mist (`BR`); `False` otherwise (`97,504` rows `True`) |
+| `temp_c`, `dewpoint_c` | degrees Celsius (`°C`) | Converted from IEM `tmpf` / `dwpf` (`°F`) via `(F - 32) * 5 / 9` |
+| `relh_pct` | percent (`%`) | From IEM `relh` |
+| `wind_dir_deg` | degrees true (`°`) | From IEM `drct` |
+| `wind_speed_kt`, `wind_gust_kt` | knots (`kt`) | From IEM `sknt`, `gust` |
+| `precip_1h_in` | inches (`in`) | From IEM `p01i`; trace `'T'` normalized to `0.0` |
+| `altimeter_inhg` | inches of mercury (`inHg`) | From IEM `alti` |
+| `elevation_ft` (`aerodromes_br`) | feet MSL (`ft`) | From OurAirports `elevation_ft` |
+
+### 8.2 Station-to-ICAO Mapping & Scheduled-Flight Coverage (`vra_scheduled.parquet`)
+- **Code resolution priority:** both METAR station codes and VRA airport codes are resolved against Brazilian OurAirports records (`8,154` rows) in deterministic priority order **`icao_code -> gps_code -> ident`** (with `canonical_icao = coalesce(icao_code, gps_code, ident)`). This maps all `101` Brazilian METAR stations (including `SBCO`, `SBMT`, `SBUY` which carry `gps_code`/`ident` without `icao_code`) and all `185` scheduled VRA airports (including the `6` airports whose VRA code appears in `icao_code`/`gps_code` rather than `ident`: `SBVC`, `SJZA`, `SNBA`, `SNRJ`, `SNSV`, `SSGG`), while excluding all `23` non-Brazilian METAR CSVs.
+- **Aggregate coverage across `2,990,571` scheduled flights (Jan/2023–Oct/2026, incl. `CANCELADO`):**
+  - **Airports:** `92` of `185` scheduled Brazilian airports have a mapped METAR station; `93` regional airports do not (`9` active METAR stations — `SBAA`, `SBBH`, `SBBI`, `SBBU`, `SBMN`, `SBMT`, `SBNT`, `SBOI`, `SBYS` — have `0` scheduled regular domestic flights).
+  - **Station-level coverage:** origin **`97.69%`** (`2,921,360` flights), destination **`97.68%`** (`2,921,273`), both **`95.49%`** (`2,855,566`).
+  - **Causal $T-2\text{ h}$ (`tolerance="2h"`, `cutoff_utc = dep_sched_utc - 2h`) coverage:** origin **`96.94%`** (`2,899,133`), destination **`96.57%`** (`2,888,112`), both **`93.66%`** (`2,801,077`).
+  - **Major hubs (`SBSP`, `SBGR`, `SBBR`, `SBKP`, `SBCF`, `SBRF`, `SBRJ`, `SBGL`, `SBSV`, `SBCT`, `SBFZ`, `SBBE`, `SBFL`, `SBGO`):** `99.93%–100.00%` $T-2\text{ h}$ observation coverage (`SBPA`: `99.57%` dep / `99.05%` arr due to the May–Oct/2024 flood closure period). Largest unmapped regional airports by movements: `SBVC` (`0.22%` of movements), `SBSI` (`0.21%`), `SBZM` (`0.16%`), `SBGV` (`0.10%`), `SBJA` (`0.09%`).
