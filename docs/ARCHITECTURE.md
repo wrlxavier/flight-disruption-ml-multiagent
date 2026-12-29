@@ -168,6 +168,18 @@ flight-disruption-ml-multiagent/
 
 ---
 
+## Operational Data Availability Assumption: Live Status Feed vs. ANAC VRA Publication Lag
+
+ANAC publishes monthly `Voo Regular Ativo` (VRA) CSV archives retrospectively with an approximate **27-day publication lag** (`ANAC_VRA_PUBLICATION_LAG = 27 days`), and `CANCELADO` rows in VRA carry 100% null actual timestamps (`dep_act_utc`, `arr_act_utc`, `justification`, `dep_status`, `arr_status`).
+
+Consequently, computing point-in-time historical rates (`M1-05`) and $T-2\text{ h}$ network-cascade state (`M1-06`) up to `cutoff_utc = dep_sched_utc - 2h` (`history_lag = 0 days`) relies on an explicit architectural assumption:
+
+1. **Production Serving Assumption (Live Status Feed):** In a live B2B deployment, `ml-api` consumes a real-time flight-status feed (airline operational movement / OOOI telemetry or commercial aviation status stream) delivering actual landing timestamps (`arr_act_utc <= cutoff_utc`) as flights complete, while monthly ANAC VRA releases are used ~27 days later for authoritative delayed label reconciliation and drift governance (`M1-15`, `ADR-02`).
+2. **Historical VRA Replay & Cancellation Buffer:** In the local v2.2 showcase over historical ANAC VRA snapshots, operated-flight delay history uses `arr_act_utc <= cutoff_utc - history_lag`, whereas scheduled cancellation history (`vra_scheduled.parquet`) enforces a mandatory **48-hour minimum causal resolution buffer** (`sched_completed_utc <= cutoff_utc - max(history_lag, 48h)`, matching the `+2,880 min` maximum sanitized delay bound) so unresolved same-day flights and late gate cancellations never leak into pre-cutoff cancellation rates.
+3. **Empirical Sensitivity Evidence (`M1-05`):** Controlled 12-fold 2025 rolling-origin measurements comparing `history_lag = 0d` against `history_lag = 27d` (recorded in [`docs/DATA_SOURCES.md` Section 10](DATA_SOURCES.md#10-step-1-schedule-calendar--causal-historical-rate-features-and-27-day-lag-sensitivity-m1-05)) show that honoring the 27-day VRA lag without a live feed degrades Step 1 `ROC-AUC` by `-0.0273` (`0.6777 -> 0.6504`), `PR-AUC` by `-0.0173` (`-27.2%` relative), and pooled `Precision@5%` by `-2.28 pp` (`8.22% -> 5.94%`), while flipping the Brier Skill Score negative (`+0.0146 -> -0.0061`).
+
+---
+
 ## ADR-02: Phase 3 Production Evolution Plan (Placeholder — M5-05)
 
 | Field | Value |

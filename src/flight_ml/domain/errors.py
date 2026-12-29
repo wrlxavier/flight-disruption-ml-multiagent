@@ -127,3 +127,15 @@ class HoldoutFirewallError(DomainError):
     """Raised when code attempts to read the blind 2026 holdout outside authorized entry points."""
 
     default_code: str = "HOLDOUT_FIREWALL_VIOLATION"
+
+
+class InvalidHistoryLagError(DomainError):
+    """Raised when a historical availability lag or resolution buffer is negative or malformed."""
+
+    default_code: str = "INVALID_HISTORY_LAG"
+
+
+class InvalidFeatureParameterError(DomainError):
+    """Raised when a feature-engineering configuration parameter violates domain bounds."""
+
+    default_code: str = "INVALID_FEATURE_PARAMETER"

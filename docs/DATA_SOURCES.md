@@ -346,3 +346,72 @@ uv run python -m flight_ml.infrastructure.data.cli report-splits --json
 - **Sum of 12 out-of-fold 2025 validation windows:** `769,429` (`100%` of the 2025 clean population, pairwise disjoint).
 - **`2025/2026` boundary purge impact:** purging `2025-12-30..31` BRT (`4,155` flights) before fitting any holdout-deployed artifact (such as the `M1-10`/`M1-12` post-hoc calibrator on 2025 OOF predictions) prevents **`64` flights arriving `>= 2026-01-01 00:00 BRT`** (`122` arriving after the earliest 2026 $T-2\text{ h}$ cutoff `2025-12-31 22:00 BRT`) from leaking into 2026 holdout evaluation.
 
+---
+
+## 10. Step 1 Schedule, Calendar & Causal Historical-Rate Features and 27-Day Lag Sensitivity (`M1-05`)
+
+Pre-cutoff schedule, route, airline, airport, Brazilian calendar/holiday, and point-in-time historical delay/cancellation features are implemented in [`src/flight_ml/domain/historical_rates.py`](../src/flight_ml/domain/historical_rates.py) and [`src/flight_ml/infrastructure/features/`](../src/flight_ml/infrastructure/features/), with the 2025 27-day publication-lag study executed via [`src/flight_ml/infrastructure/evaluation/cli.py`](../src/flight_ml/infrastructure/evaluation/cli.py):
+
+```bash
+make lag-sensitivity
+# Machine-readable JSON report (reads 2023-2025 only; 0 holdout rows accessed):
+uv run python -m flight_ml.infrastructure.evaluation.cli lag-sensitivity --json
+```
+
+### 10.1 Frozen 38-Column Step 1 Feature Catalog & `ContextSnapshot` Designation
+
+`STEP1_FEATURE_COLUMNS` locks **`38` causal columns** (`4` categorical + `34` numeric), enforced by `validate_step1_feature_matrix()` with zero post-cutoff columns, zero `NaN`/`±inf` floats (`null` / Python `None` used for invalid `seat_count <= 0`, `dur_sched_min <= 0`, or unmapped aerodrome coordinates), and `[0.0, 1.0]` bounds on all 10 probability rate features:
+
+- **Categoricals (`4`):** `airline_icao`, `origin_icao` (canonicalized via `icao_code -> gps_code -> ident`), `dest_icao` (canonicalized), `equipment_model` (`"UNKNOWN"` fallback).
+- **Schedule & Equipment Numerics (`6`):** `dur_sched_min`, `dep_hour_brt` (**integer** `Int8` in `0..23`), `dep_tod_sin`, `dep_tod_cos` (sub-hour minute-of-day precision), `seat_count` (`<= 0 -> null`), `is_codeshare`.
+- **Route & Airport Geography/Hub Numerics (`6`):** `route_distance_km` (WGS-84 Haversine, `R = 6,371.0088 km`), `sched_block_min_per_100km`, `origin_elevation_ft`, `dest_elevation_ft`, `origin_is_metro_hub`, `dest_is_metro_hub` (`SBSP`, `SBGR`, `SBKP`, `SBRJ`, `SBGL`).
+- **Calendar & Statutory Holiday Numerics in BRT (`9`):** `dep_dow_brt` (`1=Mon .. 7=Sun`), `is_weekend_brt`, `dep_doy_sin`, `dep_doy_cos` (exact leap-year divisor `366.0` in leap years vs. `365.0` in non-leap years), `is_holiday_brt`, `is_holiday_eve_brt` (cross-year aware, e.g., `2025-12-31` sees `2026-01-01`), `is_day_after_holiday_brt`, `is_bridge_day_brt` (non-holiday Friday after Thursday holiday or Monday before Tuesday holiday), `days_to_nearest_holiday_brt` (capped at `30`, safely `30` if holiday table is empty).
+- **Stationary Counts & Causal Historical Rates (`13`):**
+  - Stationary 30-day volume counts (replacing expanding cumulative counts to avoid calendar-time proxy drift): `route_clean_count_30d`, `airline_clean_count_30d`.
+  - Operated delay rates & signed mean (`vra_clean`, `m_route = 20.0`, `m_airline = 50.0`, `m_airline_7d = 20.0`): `route_sev60_rate_expanding`, `route_sev60_rate_30d`, `route_del15_rate_30d`, `route_mean_arr_delay_30d` (unclamped signed `Float64` minutes), `airline_sev60_rate_expanding`, `airline_sev60_rate_30d`, `airline_sev60_rate_7d`.
+  - Scheduled cancellation rates (`vra_scheduled`, `m_route = 20.0`, `m_airline = 50.0`): `route_cancel_rate_expanding`, `route_cancel_rate_30d`, `airline_cancel_rate_expanding`, `airline_cancel_rate_30d`.
+- **`ContextSnapshot.historical_cancellation_rate` designation:** **`route_cancel_rate_30d`** (`SNAPSHOT_HISTORICAL_CANCELLATION_RATE_COLUMN`) is designated as the canonical route historical cancellation rate exposed by `ContextSnapshot`, `POST /v1/predict/tactical` (`M2-04`), and MCP tool `predict_tactical_disruption` (`M3-05`).
+
+### 10.2 Availability Assumption, Completion Semantics, 48-Hour Cancellation Buffer & Cold-Start Priors
+
+1. **Availability assumption (`0 d` live feed vs. `27 d` ANAC VRA publication lag):**
+   - ANAC publishes VRA monthly files with an approximate **27-day label lag** (`ANAC_VRA_PUBLICATION_LAG_DAYS = 27`). Using same-day completed history (`history_lag = 0 d`) therefore assumes a **live operational flight-status feed** in production (see [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)).
+2. **Completion timestamps & mandatory 48-hour cancellation resolution buffer:**
+   - **Operated delay stream (`vra_clean.parquet`):** flight $j$ completes at its actual landing timestamp **`arr_act_utc`** (never `dep_sched_utc` or `arr_sched_utc`, preventing airborne delayed flights from leaking positive outcomes before landing), and is observable for target flight $i$ iff `arr_act_utc <= (dep_sched_utc_i - 2h) - history_lag`.
+   - **Scheduled cancellation stream (`vra_scheduled.parquet`):** because ANAC VRA `CANCELADO` records have 100% null actual timestamps (Section 5.3) and delayed flights can remain unresolved for up to `+2,880 min` (`48 h`), indexing `vra_scheduled` at `arr_sched_utc <= cutoff_utc` when `history_lag = 0 d` would leak late gate cancellations and unresolved crisis flights. The cancellation stream therefore enforces:
+     $$\max(\text{dep\_sched\_utc}_j,\; \text{arr\_sched\_utc}_j) \le (\text{dep\_sched\_utc}_i - 2\text{ h}) - \max(\Delta_{\text{lag}},\; 48\text{ h})$$
+     applying `cutoff_utc - 48h` at `history_lag = 0 d` and `cutoff_utc - 27d` at `history_lag = 27 d`.
+3. **Two-stage serving index & frozen cold-start prior hierarchy:**
+   - `build_historical_rate_index()` collapses simultaneous timestamp ties via `group_by([*group_cols, completed_utc])` and precomputes prefix-sum tables cached in memory; `query_historical_rates()` evaluates expanding $C(t)$ and exact rolling $(t - W, t]$ differences $C(t) - C(t - W)$ via backward `join_asof` with an exact self-exclusion guard across global, route, and airline accumulators.
+   - **Frozen global prior hierarchy:** expanding features shrink toward causal expanding global rate $\mu_{\text{global, exp}}(t)$ when $N_{\text{global, exp}}(t) > 0$, else **`0.0`**; rolling features (`30d`, `7d`) shrink toward same-window causal global rate $\mu_{\text{global}, W}(t)$ when $N_{\text{global}, W}(t) > 0$, falling back to $\mu_{\text{global, exp}}(t)$ when $N_{\text{global, exp}}(t) > 0$, and strictly to the causal neutral constant **`0.0`** when $N_{\text{global, exp}}(t) == 0$ (never using an offline or future prevalence).
+
+### 10.3 Measured 2025 Performance Impact of the 27-Day ANAC VRA Lag (`769,429` Clean 2025 Flights)
+
+Evaluated strictly over `2023–2025` development data (`2,270,990` clean rows, `2,332,651` scheduled rows, **`0` 2026 holdout rows accessed**) across all `12` expanding 2025 rolling-origin folds (`769,429` validation flights, `21,447` `y_sev60` positives = `2.7874%` prevalence). Step 1 uses fixed untuned CPU LightGBM (`num_boost_round=200`, `learning_rate=0.05`, `num_leaves=31`, `min_data_in_leaf=50`, `seed=20261226`, zero `valid_sets` early stopping, fold-scoped categorical vocabularies with `np.nan` for unseen categories). Regime C reuses `PurgeWindowSpec(eval_start_utc=val_start_utc - 27d, departure_purge_horizon=48h)` to avoid right-censoring delayed flights at the training boundary.
+
+#### Pooled 2025 Out-of-Fold Metrics (`y_sev60: arr_delay_min > 60`)
+
+| Regime | History Lag | Train Fold Lag | ROC-AUC | PR-AUC (`Lift`) | P@5% (Pooled) | P@5% (Daily BRT) | Brier | BSS (Causal Prior) | BSS (2025 Mean) | ECE-10 (`uniform`) | ECE-10 (`quantile`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `step0_route_30d_lag0d` | `0 d` | `0 d` | `0.6052` | `0.0452` (`1.62x`) | `5.94%` | `5.31%` | `0.02704` | `+0.0026` | `+0.0022` | `0.00156` | `0.00671` |
+| `step0_route_30d_lag27d` | `27 d` | `27 d` | `0.5688` | `0.0362` (`1.30x`) | `4.40%` | `4.64%` | `0.02720` | `-0.0035` | `-0.0040` | `0.00227` | `0.00942` |
+| `step0_route_expanding_lag0d` | `0 d` | `0 d` | `0.5808` | `0.0378` (`1.35x`) | `5.08%` | `4.98%` | `0.02712` | `-0.0003` | `-0.0007` | `0.00170` | `0.00237` |
+| `step0_route_expanding_lag27d` | `27 d` | `27 d` | `0.5735` | `0.0367` (`1.32x`) | `4.99%` | `4.98%` | `0.02715` | `-0.0014` | `-0.0018` | `0.00180` | `0.00326` |
+| `step0_route_airline_30d_lag0d` | `0 d` | `0 d` | `0.6243` | `0.0491` (`1.76x`) | `5.92%` | `5.88%` | `0.02692` | `+0.0069` | `+0.0065` | `0.00062` | `0.00255` |
+| `step0_route_airline_30d_lag27d` | `27 d` | `27 d` | `0.5858` | `0.0392` (`1.41x`) | `4.77%` | `4.96%` | `0.02706` | `+0.0018` | `+0.0014` | `0.00155` | `0.00538` |
+| **`step1_regime_a_live_0d`** | **`0 d`** | **`2 d` (`48h`)** | **`0.6777`** | **`0.0636` (`2.28x`)** | **`8.22%`** | **`6.61%`** | **`0.02671`** | **`+0.0146`** | **`+0.0141`** | **`0.00085`** | **`0.00184`** |
+| **`step1_regime_b_hist_lag27d`** | **`27 d`** | **`2 d` (`48h`)** | **`0.6539`** | **`0.0497` (`1.78x`)** | **`6.32%`** | **`6.20%`** | **`0.02695`** | **`+0.0057`** | **`+0.0052`** | **`0.00142`** | **`0.00307`** |
+| **`step1_regime_c_full_vra_lag27d`** | **`27 d`** | **`27 d` (`+48h`)** | **`0.6504`** | **`0.0462` (`1.66x`)** | **`5.94%`** | **`5.82%`** | **`0.02727`** | **`-0.0061`** | **`-0.0066`** | **`0.00289`** | **`0.00420`** |
+
+#### Degradation Deltas (`27-Day Lag` minus `0-Day Live-Feed Baseline`)
+
+| Comparison | $\Delta\text{ROC-AUC}$ | $\Delta\text{PR-AUC}$ | $\Delta\text{P@5\% (Pooled)}$ | $\Delta\text{P@5\% (Daily BRT)}$ | $\Delta\text{Brier}$ | $\Delta\text{BSS (Causal Prior)}$ | $\Delta\text{BSS (2025 Mean)}$ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `step0_route_30d` (`27d - 0d`) | `-0.0363` | `-0.0090` (`-19.9%`) | `-1.54 pp` | `-0.67 pp` | `+0.00017` | `-0.0061` | `-0.0061` |
+| `step0_route_expanding` (`27d - 0d`) | `-0.0073` | `-0.0010` (`-2.8%`) | `-0.09 pp` | `-0.00 pp` | `+0.00003` | `-0.0011` | `-0.0011` |
+| `step0_route_airline_30d` (`27d - 0d`) | `-0.0386` | `-0.0099` (`-20.2%`) | `-1.15 pp` | `-0.91 pp` | `+0.00014` | `-0.0051` | `-0.0051` |
+| **`step1_regime_b_vs_regime_a` (feature lag only)** | **`-0.0238`** | **`-0.0139` (`-21.8%`)** | **`-1.89 pp`** | **`-0.41 pp`** | **`+0.00024`** | **`-0.0089`** | **`-0.0089`** |
+| **`step1_regime_c_vs_regime_a` (full VRA lag)** | **`-0.0273`** | **`-0.0173` (`-27.2%`)** | **`-2.28 pp`** | **`-0.79 pp`** | **`+0.00056`** | **`-0.0207`** | **`-0.0207`** |
+
+- **Empirical interpretation:** Short-horizon `30d`/`7d` rolling route and airline rates carry strong recent-regime signal under a live operational feed (`Step 1 Regime A`: `ROC-AUC = 0.6777`, `Precision@5% = 8.22%`, `BSS = +0.0146`). Honoring the 27-day ANAC VRA publication lag blinds those rolling windows to the most recent four weeks of carrier and seasonal regime shifts (`Step 1 Regime C`: `ROC-AUC = 0.6504`, `Precision@5% = 5.94%`, `BSS = -0.0061`), reproducing the static-schedule degradation and negative Brier Skill Score documented in [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC = 0.6387`, `Precision@5% = 5.92%`, `BSS = -0.0082`).
+
