@@ -19,11 +19,19 @@ from flight_ml.infrastructure.data.manifest import (
     verify_manifest,
     write_manifest,
 )
+from flight_ml.infrastructure.data.splits import (
+    TEMPORAL_SPLIT_REPORT_FILENAME,
+    summarize_temporal_splits_from_parquet,
+)
 from flight_ml.infrastructure.data.synthetic import (
     DEFAULT_SYNTHETIC_SEED,
     generate_synthetic_dataset,
 )
-from flight_ml.infrastructure.data.vra_sanitizer import sanitize_vra_dataset
+from flight_ml.infrastructure.data.vra_sanitizer import (
+    VRA_CLEAN_FILENAME,
+    VRA_SCHEDULED_FILENAME,
+    sanitize_vra_dataset,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -151,6 +159,34 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="as_json",
         help="Emit the ingestion and coverage report as formatted JSON.",
+    )
+
+    report_splits_parser = subparsers.add_parser(
+        "report-splits",
+        help=(
+            "Verify temporal splits, 48h + arrival-cutoff purges across all 12 "
+            "2025 folds and 2025/2026 boundary, and report split row counts."
+        ),
+    )
+    report_splits_parser.add_argument(
+        "--interim-dir",
+        type=Path,
+        default=None,
+        help="Directory containing vra_clean.parquet (default: <repo-root>/data/interim).",
+    )
+    report_splits_parser.add_argument(
+        "--write-json",
+        action="store_true",
+        help=(
+            "Persist the metadata-only split report JSON to "
+            "<interim-dir>/temporal_split_report.json."
+        ),
+    )
+    report_splits_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the temporal split report as formatted JSON instead of human-readable text.",
     )
     return parser
 
@@ -287,7 +323,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if aux_result.coverage_report_path is not None:
                     print(f"Wrote coverage report:  {aux_result.coverage_report_path}")
             return 0
-    except (HashConflictError, DataManifestError) as exc:
+
+        if args.command == "report-splits":
+            interim_dir = (
+                args.interim_dir.resolve()
+                if args.interim_dir is not None
+                else repo_root / "data" / "interim"
+            )
+            clean_parquet = interim_dir / VRA_CLEAN_FILENAME
+            sched_parquet = interim_dir / VRA_SCHEDULED_FILENAME
+            out_json = interim_dir / TEMPORAL_SPLIT_REPORT_FILENAME if args.write_json else None
+            split_report = summarize_temporal_splits_from_parquet(
+                clean_parquet,
+                scheduled_parquet_path=sched_parquet if sched_parquet.is_file() else None,
+                output_json_path=out_json,
+            )
+            if args.as_json:
+                print(json.dumps(split_report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(split_report.format_text())
+                if out_json is not None:
+                    print(f"\nWrote split report JSON: {out_json}")
+            return 0
+    except (HashConflictError, DataManifestError, FileNotFoundError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 

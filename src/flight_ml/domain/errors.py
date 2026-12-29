@@ -109,3 +109,33 @@ class InvalidPredictionError(DomainError):
     """Raised when a tactical prediction or driver violates domain consistency invariants."""
 
     default_code: str = "INVALID_PREDICTION"
+
+
+class InvalidSplitBoundaryError(DomainError):
+    """Raised when a temporal split or fold boundary specification is malformed."""
+
+    default_code: str = "INVALID_SPLIT_BOUNDARY"
+
+
+class SplitLeakageError(DomainError):
+    """Raised when a training split violates departure-purge or arrival-cutoff invariants."""
+
+    default_code: str = "SPLIT_LEAKAGE_VIOLATION"
+
+
+class HoldoutFirewallError(DomainError):
+    """Raised when code attempts to read the blind 2026 holdout outside authorized entry points."""
+
+    default_code: str = "HOLDOUT_FIREWALL_VIOLATION"
+
+
+class InvalidHistoryLagError(DomainError):
+    """Raised when a historical availability lag or resolution buffer is negative or malformed."""
+
+    default_code: str = "INVALID_HISTORY_LAG"
+
+
+class InvalidFeatureParameterError(DomainError):
+    """Raised when a feature-engineering configuration parameter violates domain bounds."""
+
+    default_code: str = "INVALID_FEATURE_PARAMETER"

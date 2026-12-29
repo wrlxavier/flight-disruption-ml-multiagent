@@ -289,3 +289,129 @@ All outputs are written atomically to git-ignored `data/interim/`:
   - **Station-level coverage:** origin **`97.69%`** (`2,921,360` flights), destination **`97.68%`** (`2,921,273`), both **`95.49%`** (`2,855,566`).
   - **Causal $T-2\text{ h}$ (`tolerance="2h"`, `cutoff_utc = dep_sched_utc - 2h`) coverage:** origin **`96.94%`** (`2,899,133`), destination **`96.57%`** (`2,888,112`), both **`93.66%`** (`2,801,077`).
   - **Major hubs (`SBSP`, `SBGR`, `SBBR`, `SBKP`, `SBCF`, `SBRF`, `SBRJ`, `SBGL`, `SBSV`, `SBCT`, `SBFZ`, `SBBE`, `SBFL`, `SBGO`):** `99.93%–100.00%` $T-2\text{ h}$ observation coverage (`SBPA`: `99.57%` dep / `99.05%` arr due to the May–Oct/2024 flood closure period). Largest unmapped regional airports by movements: `SBVC` (`0.22%` of movements), `SBSI` (`0.21%`), `SBZM` (`0.16%`), `SBGV` (`0.10%`), `SBJA` (`0.09%`).
+
+---
+
+## 9. Temporal Splits, Purge Policy & Holdout Firewall (`M1-04`)
+
+Temporal splits, dual-condition causal purges, 12-fold 2025 rolling-origin windows, and the 2026 Holdout Firewall are defined in [`src/flight_ml/domain/splits.py`](../src/flight_ml/domain/splits.py), [`src/flight_ml/application/holdout_firewall.py`](../src/flight_ml/application/holdout_firewall.py), [`src/flight_ml/infrastructure/data/splits.py`](../src/flight_ml/infrastructure/data/splits.py), and [`src/flight_ml/infrastructure/data/holdout_entrypoints.py`](../src/flight_ml/infrastructure/data/holdout_entrypoints.py):
+
+```bash
+make report-splits
+# Machine-readable JSON output (projects only dep_sched_utc and arr_act_utc):
+uv run python -m flight_ml.infrastructure.data.cli report-splits --json
+```
+
+### 9.1 Strict `dep_sched_utc` Partitioning & Dual-Condition Purge Rule
+- **BRT (`UTC-03:00`) calendar boundaries:** all split windows are evaluated strictly on `dep_sched_utc` against BRT midnight instants (`03:00:00 UTC`), never by monthly CSV filename or `reference_date` (`46` of `46` raw VRA monthly CSVs contain cross-month flights, including `1` flight in `VRA_2025_12.csv` departing in January 2026 and `1` flight in `VRA_2026_10.csv` departing on `2026-11-01 01:00 BRT`).
+- **Dual-condition training purge (`48 h` departure buffer + `T-2 h` arrival-completion cutoff):** because sanitized operated flights allow `dep_delay_min <= +2,880` min (`48 h`) and `dur_act_min <= 720` min (`12 h`), `arr_act_utc - dep_sched_utc` can legally span `60 h`. Before any evaluation boundary $B$, training eligibility requires **both**:
+  1. `dep_sched_utc < B - 48 h` (scheduled-departure purge), and
+  2. `arr_act_utc <= B - 2 h` (the earliest $T-2\text{ h}$ prediction cutoff of any flight in $[B, \dots)$, which strictly implies `arr_act_utc < B`).
+  Evaluation windows (`VALIDATION` folds and `HOLDOUT`) are assigned strictly by `dep_sched_utc` alone so evaluation membership is never conditioned on post-cutoff outcomes.
+- **Holdout Firewall:** `load_development_splits` physically filters `dep_sched_utc` to `[2023-01-01 00:00 BRT, 2026-01-01 00:00 BRT)` up front. Reading row-level 2026 holdout data requires calling [`load_holdout_for_final_evaluation`](../src/flight_ml/infrastructure/data/holdout_entrypoints.py) (with `confirm_final_evaluation=True`) or [`load_holdout_for_replay`](../src/flight_ml/infrastructure/data/holdout_entrypoints.py) (which strips all post-cutoff outcome, status, cancellation, and target columns); `load_holdout_split` walks active Python frames via `sys._getframe()` and raises `HoldoutFirewallError` on unauthorized callers or if any training, fitting, calibration, tuning, rolling-origin, or ablation frame appears anywhere on the call stack.
+
+### 9.2 Aggregated Split Row Counts vs. `SCOPE.md` References
+
+| Partition / Window | BRT Window (`[start, end)`) | Clean Rows (`vra_clean`) | `SCOPE.md` Reference | Delta | Scheduled Rows (`vra_scheduled`) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `out_of_scope_pre_2023` | `< 2023-01-01 00:00` | `0` | `0` | `0` | `0` |
+| `initial_train` | `[2023-01-01 00:00, 2024-12-30 00:00)` + arrival check | **`1,497,642`** | `~1,500,000` | `-2,358` (`-0.16%`) | `1,545,370` |
+| `purged_2024_2025` | `[2024-12-30 00:00, 2025-01-01 00:00)` (`48 h` purge) | `3,919` (`3,919` dep + `0` arr tail) | — | — | `3,977` |
+| `validation` (`2025`, 12 folds) | `[2025-01-01 00:00, 2026-01-01 00:00)` | **`769,429`** | `769,429` | **`0` (exact)** | `783,304` |
+| `holdout` (`Jan–Oct/2026`) | `[2026-01-01 00:00, 2026-11-01 00:00)` | **`646,115`** | `646,115` | **`0` (exact)** | `657,919` |
+| `out_of_scope_post_holdout` | `>= 2026-11-01 00:00` (`GLO 7756`) | `1` | `1` | `0` | `1` |
+| **Total** | | **`2,917,106`** | | | **`2,990,571`** |
+
+- **Initial training arrival-leakage check:** `max(arr_act_utc) = 2024-12-30T15:35:00+00:00` (`2024-12-30 12:35:00 BRT`), with **`0` rows** exceeding the `2024-12-31 22:00 BRT` cutoff, **`0` rows** arriving `>= 2025-01-01 00:00 BRT`, and `0` rows arriving `>= 2025-01-01 00:00 UTC` (`55` of the `3,919` purged flights on `2024-12-30..31` BRT arrived in `2025`).
+
+### 9.3 2025 Rolling-Origin Expanding Folds & 2025/2026 Boundary Purge
+
+| Fold / Boundary | Validation / Protected Boundary (`BRT`) | Train Rows | Purged Rows (`dep_48h` / `arr_tail`) | Validation Rows | `max(arr_act_utc)` in Train | Post-Cutoff Leaks |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| **Fold 01 (`2025-01`)** | `[2025-01-01, 2025-02-01)` | `1,497,642` | `3,919` (`3,919` / `0`) | `67,480` | `2024-12-30T15:35:00+00:00` | `0` |
+| **Fold 02 (`2025-02`)** | `[2025-02-01, 2025-03-01)` | `1,564,590` | `4,451` (`4,451` / `0`) | `58,973` | `2025-01-30T08:09:00+00:00` | `0` |
+| **Fold 03 (`2025-03`)** | `[2025-03-01, 2025-04-01)` | `1,623,558` | `4,456` (`4,456` / `0`) | `62,760` | `2025-02-27T06:54:00+00:00` | `0` |
+| **Fold 04 (`2025-04`)** | `[2025-04-01, 2025-05-01)` | `1,686,616` | `4,158` (`4,158` / `0`) | `62,208` | `2025-03-30T06:20:00+00:00` | `0` |
+| **Fold 05 (`2025-05`)** | `[2025-05-01, 2025-06-01)` | `1,748,578` | `4,404` (`4,404` / `0`) | `64,591` | `2025-04-29T06:28:00+00:00` | `0` |
+| **Fold 06 (`2025-06`)** | `[2025-06-01, 2025-07-01)` | `1,813,564` | `4,009` (`4,009` / `0`) | `63,000` | `2025-05-30T06:57:00+00:00` | `0` |
+| **Fold 07 (`2025-07`)** | `[2025-07-01, 2025-08-01)` | `1,876,233` | `4,340` (`4,340` / `0`) | `66,591` | `2025-06-29T07:03:00+00:00` | `0` |
+| **Fold 08 (`2025-08`)** | `[2025-08-01, 2025-09-01)` | `1,942,795` | `4,369` (`4,369` / `0`) | `65,296` | `2025-07-30T07:07:00+00:00` | `0` |
+| **Fold 09 (`2025-09`)** | `[2025-09-01, 2025-10-01)` | `2,008,611` | `3,849` (`3,849` / `0`) | `63,938` | `2025-08-30T06:48:00+00:00` | `0` |
+| **Fold 10 (`2025-10`)** | `[2025-10-01, 2025-11-01)` | `2,072,129` | `4,269` (`4,269` / `0`) | `66,131` | `2025-09-29T06:25:00+00:00` | `0` |
+| **Fold 11 (`2025-11`)** | `[2025-11-01, 2025-12-01)` | `2,138,224` | `4,305` (`4,305` / `0`) | `62,134` | `2025-10-30T07:54:00+00:00` | `0` |
+| **Fold 12 (`2025-12`)** | `[2025-12-01, 2026-01-01)` | `2,200,623` | `4,040` (`4,040` / `0`) | `66,327` | `2025-11-29T06:38:00+00:00` | `0` |
+| **`2025/2026` Pre-Holdout Fit (`2023–2025`)** | `2026-01-01 00:00` | `2,266,835` | `4,155` (`4,155` / `0`) | — | `2025-12-30T08:25:00+00:00` | `0` |
+| **`2025/2026` Calibration Fit (`2025` only)** | `2026-01-01 00:00` | `765,274` | `4,155` (`4,155` / `0`) | — | `2025-12-30T08:25:00+00:00` | `0` |
+
+- **Sum of 12 out-of-fold 2025 validation windows:** `769,429` (`100%` of the 2025 clean population, pairwise disjoint).
+- **`2025/2026` boundary purge impact:** purging `2025-12-30..31` BRT (`4,155` flights) before fitting any holdout-deployed artifact (such as the `M1-10`/`M1-12` post-hoc calibrator on 2025 OOF predictions) prevents **`64` flights arriving `>= 2026-01-01 00:00 BRT`** (`122` arriving after the earliest 2026 $T-2\text{ h}$ cutoff `2025-12-31 22:00 BRT`) from leaking into 2026 holdout evaluation.
+
+---
+
+## 10. Step 1 Schedule, Calendar & Causal Historical-Rate Features and 27-Day Lag Sensitivity (`M1-05`)
+
+Pre-cutoff schedule, route, airline, airport, Brazilian calendar/holiday, and point-in-time historical delay/cancellation features are implemented in [`src/flight_ml/domain/historical_rates.py`](../src/flight_ml/domain/historical_rates.py) and [`src/flight_ml/infrastructure/features/`](../src/flight_ml/infrastructure/features/), with the 2025 27-day publication-lag study executed via [`src/flight_ml/infrastructure/evaluation/cli.py`](../src/flight_ml/infrastructure/evaluation/cli.py):
+
+```bash
+make lag-sensitivity
+# Machine-readable JSON report (reads 2023-2025 only; 0 holdout rows accessed):
+uv run python -m flight_ml.infrastructure.evaluation.cli lag-sensitivity --json
+```
+
+### 10.1 Frozen 38-Column Step 1 Feature Catalog & `ContextSnapshot` Designation
+
+`STEP1_FEATURE_COLUMNS` locks **`38` causal columns** (`4` categorical + `34` numeric), enforced by `validate_step1_feature_matrix()` with zero post-cutoff columns, zero `NaN`/`±inf` floats (`null` / Python `None` used for invalid `seat_count <= 0`, `dur_sched_min <= 0`, or unmapped aerodrome coordinates), and `[0.0, 1.0]` bounds on all 10 probability rate features:
+
+- **Categoricals (`4`):** `airline_icao`, `origin_icao` (canonicalized via `icao_code -> gps_code -> ident`), `dest_icao` (canonicalized), `equipment_model` (`"UNKNOWN"` fallback).
+- **Schedule & Equipment Numerics (`6`):** `dur_sched_min`, `dep_hour_brt` (**integer** `Int8` in `0..23`), `dep_tod_sin`, `dep_tod_cos` (sub-hour minute-of-day precision), `seat_count` (`<= 0 -> null`), `is_codeshare`.
+- **Route & Airport Geography/Hub Numerics (`6`):** `route_distance_km` (WGS-84 Haversine, `R = 6,371.0088 km`), `sched_block_min_per_100km`, `origin_elevation_ft`, `dest_elevation_ft`, `origin_is_metro_hub`, `dest_is_metro_hub` (`SBSP`, `SBGR`, `SBKP`, `SBRJ`, `SBGL`).
+- **Calendar & Statutory Holiday Numerics in BRT (`9`):** `dep_dow_brt` (`1=Mon .. 7=Sun`), `is_weekend_brt`, `dep_doy_sin`, `dep_doy_cos` (exact leap-year divisor `366.0` in leap years vs. `365.0` in non-leap years), `is_holiday_brt`, `is_holiday_eve_brt` (cross-year aware, e.g., `2025-12-31` sees `2026-01-01`), `is_day_after_holiday_brt`, `is_bridge_day_brt` (non-holiday Friday after Thursday holiday or Monday before Tuesday holiday), `days_to_nearest_holiday_brt` (capped at `30`, safely `30` if holiday table is empty).
+- **Stationary Counts & Causal Historical Rates (`13`):**
+  - Stationary 30-day volume counts (replacing expanding cumulative counts to avoid calendar-time proxy drift): `route_clean_count_30d`, `airline_clean_count_30d`.
+  - Operated delay rates & signed mean (`vra_clean`, `m_route = 20.0`, `m_airline = 50.0`, `m_airline_7d = 20.0`): `route_sev60_rate_expanding`, `route_sev60_rate_30d`, `route_del15_rate_30d`, `route_mean_arr_delay_30d` (unclamped signed `Float64` minutes), `airline_sev60_rate_expanding`, `airline_sev60_rate_30d`, `airline_sev60_rate_7d`.
+  - Scheduled cancellation rates (`vra_scheduled`, `m_route = 20.0`, `m_airline = 50.0`): `route_cancel_rate_expanding`, `route_cancel_rate_30d`, `airline_cancel_rate_expanding`, `airline_cancel_rate_30d`.
+- **`ContextSnapshot.historical_cancellation_rate` designation:** **`route_cancel_rate_30d`** (`SNAPSHOT_HISTORICAL_CANCELLATION_RATE_COLUMN`) is designated as the canonical route historical cancellation rate exposed by `ContextSnapshot`, `POST /v1/predict/tactical` (`M2-04`), and MCP tool `predict_tactical_disruption` (`M3-05`).
+
+### 10.2 Availability Assumption, Completion Semantics, 48-Hour Cancellation Buffer & Cold-Start Priors
+
+1. **Availability assumption (`0 d` live feed vs. `27 d` ANAC VRA publication lag):**
+   - ANAC publishes VRA monthly files with an approximate **27-day label lag** (`ANAC_VRA_PUBLICATION_LAG_DAYS = 27`). Using same-day completed history (`history_lag = 0 d`) therefore assumes a **live operational flight-status feed** in production (see [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)).
+2. **Completion timestamps & mandatory 48-hour cancellation resolution buffer:**
+   - **Operated delay stream (`vra_clean.parquet`):** flight $j$ completes at its actual landing timestamp **`arr_act_utc`** (never `dep_sched_utc` or `arr_sched_utc`, preventing airborne delayed flights from leaking positive outcomes before landing), and is observable for target flight $i$ iff `arr_act_utc <= (dep_sched_utc_i - 2h) - history_lag`.
+   - **Scheduled cancellation stream (`vra_scheduled.parquet`):** because ANAC VRA `CANCELADO` records have 100% null actual timestamps (Section 5.3) and delayed flights can remain unresolved for up to `+2,880 min` (`48 h`), indexing `vra_scheduled` at `arr_sched_utc <= cutoff_utc` when `history_lag = 0 d` would leak late gate cancellations and unresolved crisis flights. The cancellation stream therefore enforces:
+     $$\max(\text{dep\_sched\_utc}_j,\; \text{arr\_sched\_utc}_j) \le (\text{dep\_sched\_utc}_i - 2\text{ h}) - \max(\Delta_{\text{lag}},\; 48\text{ h})$$
+     applying `cutoff_utc - 48h` at `history_lag = 0 d` and `cutoff_utc - 27d` at `history_lag = 27 d`.
+3. **Two-stage serving index & frozen cold-start prior hierarchy:**
+   - `build_historical_rate_index()` collapses simultaneous timestamp ties via `group_by([*group_cols, completed_utc])` and precomputes prefix-sum tables cached in memory; `query_historical_rates()` evaluates expanding $C(t)$ and exact rolling $(t - W, t]$ differences $C(t) - C(t - W)$ via backward `join_asof` with an exact self-exclusion guard across global, route, and airline accumulators.
+   - **Frozen global prior hierarchy:** expanding features shrink toward causal expanding global rate $\mu_{\text{global, exp}}(t)$ when $N_{\text{global, exp}}(t) > 0$, else **`0.0`**; rolling features (`30d`, `7d`) shrink toward same-window causal global rate $\mu_{\text{global}, W}(t)$ when $N_{\text{global}, W}(t) > 0$, falling back to $\mu_{\text{global, exp}}(t)$ when $N_{\text{global, exp}}(t) > 0$, and strictly to the causal neutral constant **`0.0`** when $N_{\text{global, exp}}(t) == 0$ (never using an offline or future prevalence).
+
+### 10.3 Measured 2025 Performance Impact of the 27-Day ANAC VRA Lag (`769,429` Clean 2025 Flights)
+
+Evaluated strictly over `2023–2025` development data (`2,270,990` clean rows, `2,332,651` scheduled rows, **`0` 2026 holdout rows accessed**) across all `12` expanding 2025 rolling-origin folds (`769,429` validation flights, `21,447` `y_sev60` positives = `2.7874%` prevalence). Step 1 uses fixed untuned CPU LightGBM (`num_boost_round=200`, `learning_rate=0.05`, `num_leaves=31`, `min_data_in_leaf=50`, `seed=20261226`, zero `valid_sets` early stopping, fold-scoped categorical vocabularies with `np.nan` for unseen categories). Regime C reuses `PurgeWindowSpec(eval_start_utc=val_start_utc - 27d, departure_purge_horizon=48h)` to avoid right-censoring delayed flights at the training boundary.
+
+#### Pooled 2025 Out-of-Fold Metrics (`y_sev60: arr_delay_min > 60`)
+
+| Regime | History Lag | Train Fold Lag | ROC-AUC | PR-AUC (`Lift`) | P@5% (Pooled) | P@5% (Daily BRT) | Brier | BSS (Causal Prior) | BSS (2025 Mean) | ECE-10 (`uniform`) | ECE-10 (`quantile`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `step0_route_30d_lag0d` | `0 d` | `0 d` | `0.6052` | `0.0452` (`1.62x`) | `5.94%` | `5.31%` | `0.02704` | `+0.0026` | `+0.0022` | `0.00156` | `0.00671` |
+| `step0_route_30d_lag27d` | `27 d` | `27 d` | `0.5688` | `0.0362` (`1.30x`) | `4.40%` | `4.64%` | `0.02720` | `-0.0035` | `-0.0040` | `0.00227` | `0.00942` |
+| `step0_route_expanding_lag0d` | `0 d` | `0 d` | `0.5808` | `0.0378` (`1.35x`) | `5.08%` | `4.98%` | `0.02712` | `-0.0003` | `-0.0007` | `0.00170` | `0.00237` |
+| `step0_route_expanding_lag27d` | `27 d` | `27 d` | `0.5735` | `0.0367` (`1.32x`) | `4.99%` | `4.98%` | `0.02715` | `-0.0014` | `-0.0018` | `0.00180` | `0.00326` |
+| `step0_route_airline_30d_lag0d` | `0 d` | `0 d` | `0.6243` | `0.0491` (`1.76x`) | `5.92%` | `5.88%` | `0.02692` | `+0.0069` | `+0.0065` | `0.00062` | `0.00255` |
+| `step0_route_airline_30d_lag27d` | `27 d` | `27 d` | `0.5858` | `0.0392` (`1.41x`) | `4.77%` | `4.96%` | `0.02706` | `+0.0018` | `+0.0014` | `0.00155` | `0.00538` |
+| **`step1_regime_a_live_0d`** | **`0 d`** | **`2 d` (`48h`)** | **`0.6777`** | **`0.0636` (`2.28x`)** | **`8.22%`** | **`6.61%`** | **`0.02671`** | **`+0.0146`** | **`+0.0141`** | **`0.00085`** | **`0.00184`** |
+| **`step1_regime_b_hist_lag27d`** | **`27 d`** | **`2 d` (`48h`)** | **`0.6539`** | **`0.0497` (`1.78x`)** | **`6.32%`** | **`6.20%`** | **`0.02695`** | **`+0.0057`** | **`+0.0052`** | **`0.00142`** | **`0.00307`** |
+| **`step1_regime_c_full_vra_lag27d`** | **`27 d`** | **`27 d` (`+48h`)** | **`0.6504`** | **`0.0462` (`1.66x`)** | **`5.94%`** | **`5.82%`** | **`0.02727`** | **`-0.0061`** | **`-0.0066`** | **`0.00289`** | **`0.00420`** |
+
+#### Degradation Deltas (`27-Day Lag` minus `0-Day Live-Feed Baseline`)
+
+| Comparison | $\Delta\text{ROC-AUC}$ | $\Delta\text{PR-AUC}$ | $\Delta\text{P@5\% (Pooled)}$ | $\Delta\text{P@5\% (Daily BRT)}$ | $\Delta\text{Brier}$ | $\Delta\text{BSS (Causal Prior)}$ | $\Delta\text{BSS (2025 Mean)}$ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `step0_route_30d` (`27d - 0d`) | `-0.0363` | `-0.0090` (`-19.9%`) | `-1.54 pp` | `-0.67 pp` | `+0.00017` | `-0.0061` | `-0.0061` |
+| `step0_route_expanding` (`27d - 0d`) | `-0.0073` | `-0.0010` (`-2.8%`) | `-0.09 pp` | `-0.00 pp` | `+0.00003` | `-0.0011` | `-0.0011` |
+| `step0_route_airline_30d` (`27d - 0d`) | `-0.0386` | `-0.0099` (`-20.2%`) | `-1.15 pp` | `-0.91 pp` | `+0.00014` | `-0.0051` | `-0.0051` |
+| **`step1_regime_b_vs_regime_a` (feature lag only)** | **`-0.0238`** | **`-0.0139` (`-21.8%`)** | **`-1.89 pp`** | **`-0.41 pp`** | **`+0.00024`** | **`-0.0089`** | **`-0.0089`** |
+| **`step1_regime_c_vs_regime_a` (full VRA lag)** | **`-0.0273`** | **`-0.0173` (`-27.2%`)** | **`-2.28 pp`** | **`-0.79 pp`** | **`+0.00056`** | **`-0.0207`** | **`-0.0207`** |
+
+- **Empirical interpretation:** Short-horizon `30d`/`7d` rolling route and airline rates carry strong recent-regime signal under a live operational feed (`Step 1 Regime A`: `ROC-AUC = 0.6777`, `Precision@5% = 8.22%`, `BSS = +0.0146`). Honoring the 27-day ANAC VRA publication lag blinds those rolling windows to the most recent four weeks of carrier and seasonal regime shifts (`Step 1 Regime C`: `ROC-AUC = 0.6504`, `Precision@5% = 5.94%`, `BSS = -0.0061`), reproducing the static-schedule degradation and negative Brier Skill Score documented in [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC = 0.6387`, `Precision@5% = 5.92%`, `BSS = -0.0082`).
+
