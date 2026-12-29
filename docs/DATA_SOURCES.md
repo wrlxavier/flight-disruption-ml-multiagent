@@ -289,3 +289,60 @@ All outputs are written atomically to git-ignored `data/interim/`:
   - **Station-level coverage:** origin **`97.69%`** (`2,921,360` flights), destination **`97.68%`** (`2,921,273`), both **`95.49%`** (`2,855,566`).
   - **Causal $T-2\text{ h}$ (`tolerance="2h"`, `cutoff_utc = dep_sched_utc - 2h`) coverage:** origin **`96.94%`** (`2,899,133`), destination **`96.57%`** (`2,888,112`), both **`93.66%`** (`2,801,077`).
   - **Major hubs (`SBSP`, `SBGR`, `SBBR`, `SBKP`, `SBCF`, `SBRF`, `SBRJ`, `SBGL`, `SBSV`, `SBCT`, `SBFZ`, `SBBE`, `SBFL`, `SBGO`):** `99.93%–100.00%` $T-2\text{ h}$ observation coverage (`SBPA`: `99.57%` dep / `99.05%` arr due to the May–Oct/2024 flood closure period). Largest unmapped regional airports by movements: `SBVC` (`0.22%` of movements), `SBSI` (`0.21%`), `SBZM` (`0.16%`), `SBGV` (`0.10%`), `SBJA` (`0.09%`).
+
+---
+
+## 9. Temporal Splits, Purge Policy & Holdout Firewall (`M1-04`)
+
+Temporal splits, dual-condition causal purges, 12-fold 2025 rolling-origin windows, and the 2026 Holdout Firewall are defined in [`src/flight_ml/domain/splits.py`](../src/flight_ml/domain/splits.py), [`src/flight_ml/application/holdout_firewall.py`](../src/flight_ml/application/holdout_firewall.py), [`src/flight_ml/infrastructure/data/splits.py`](../src/flight_ml/infrastructure/data/splits.py), and [`src/flight_ml/infrastructure/data/holdout_entrypoints.py`](../src/flight_ml/infrastructure/data/holdout_entrypoints.py):
+
+```bash
+make report-splits
+# Machine-readable JSON output (projects only dep_sched_utc and arr_act_utc):
+uv run python -m flight_ml.infrastructure.data.cli report-splits --json
+```
+
+### 9.1 Strict `dep_sched_utc` Partitioning & Dual-Condition Purge Rule
+- **BRT (`UTC-03:00`) calendar boundaries:** all split windows are evaluated strictly on `dep_sched_utc` against BRT midnight instants (`03:00:00 UTC`), never by monthly CSV filename or `reference_date` (`46` of `46` raw VRA monthly CSVs contain cross-month flights, including `1` flight in `VRA_2025_12.csv` departing in January 2026 and `1` flight in `VRA_2026_10.csv` departing on `2026-11-01 01:00 BRT`).
+- **Dual-condition training purge (`48 h` departure buffer + `T-2 h` arrival-completion cutoff):** because sanitized operated flights allow `dep_delay_min <= +2,880` min (`48 h`) and `dur_act_min <= 720` min (`12 h`), `arr_act_utc - dep_sched_utc` can legally span `60 h`. Before any evaluation boundary $B$, training eligibility requires **both**:
+  1. `dep_sched_utc < B - 48 h` (scheduled-departure purge), and
+  2. `arr_act_utc <= B - 2 h` (the earliest $T-2\text{ h}$ prediction cutoff of any flight in $[B, \dots)$, which strictly implies `arr_act_utc < B`).
+  Evaluation windows (`VALIDATION` folds and `HOLDOUT`) are assigned strictly by `dep_sched_utc` alone so evaluation membership is never conditioned on post-cutoff outcomes.
+- **Holdout Firewall:** `load_development_splits` physically filters `dep_sched_utc` to `[2023-01-01 00:00 BRT, 2026-01-01 00:00 BRT)` up front. Reading row-level 2026 holdout data requires calling [`load_holdout_for_final_evaluation`](../src/flight_ml/infrastructure/data/holdout_entrypoints.py) (with `confirm_final_evaluation=True`) or [`load_holdout_for_replay`](../src/flight_ml/infrastructure/data/holdout_entrypoints.py) (which strips all post-cutoff outcome, status, cancellation, and target columns); `load_holdout_split` walks active Python frames via `sys._getframe()` and raises `HoldoutFirewallError` on unauthorized callers or if any training, fitting, calibration, tuning, rolling-origin, or ablation frame appears anywhere on the call stack.
+
+### 9.2 Aggregated Split Row Counts vs. `SCOPE.md` References
+
+| Partition / Window | BRT Window (`[start, end)`) | Clean Rows (`vra_clean`) | `SCOPE.md` Reference | Delta | Scheduled Rows (`vra_scheduled`) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `out_of_scope_pre_2023` | `< 2023-01-01 00:00` | `0` | `0` | `0` | `0` |
+| `initial_train` | `[2023-01-01 00:00, 2024-12-30 00:00)` + arrival check | **`1,497,642`** | `~1,500,000` | `-2,358` (`-0.16%`) | `1,545,370` |
+| `purged_2024_2025` | `[2024-12-30 00:00, 2025-01-01 00:00)` (`48 h` purge) | `3,919` (`3,919` dep + `0` arr tail) | — | — | `3,977` |
+| `validation` (`2025`, 12 folds) | `[2025-01-01 00:00, 2026-01-01 00:00)` | **`769,429`** | `769,429` | **`0` (exact)** | `783,304` |
+| `holdout` (`Jan–Oct/2026`) | `[2026-01-01 00:00, 2026-11-01 00:00)` | **`646,115`** | `646,115` | **`0` (exact)** | `657,919` |
+| `out_of_scope_post_holdout` | `>= 2026-11-01 00:00` (`GLO 7756`) | `1` | `1` | `0` | `1` |
+| **Total** | | **`2,917,106`** | | | **`2,990,571`** |
+
+- **Initial training arrival-leakage check:** `max(arr_act_utc) = 2024-12-30T15:35:00+00:00` (`2024-12-30 12:35:00 BRT`), with **`0` rows** exceeding the `2024-12-31 22:00 BRT` cutoff, **`0` rows** arriving `>= 2025-01-01 00:00 BRT`, and `0` rows arriving `>= 2025-01-01 00:00 UTC` (`55` of the `3,919` purged flights on `2024-12-30..31` BRT arrived in `2025`).
+
+### 9.3 2025 Rolling-Origin Expanding Folds & 2025/2026 Boundary Purge
+
+| Fold / Boundary | Validation / Protected Boundary (`BRT`) | Train Rows | Purged Rows (`dep_48h` / `arr_tail`) | Validation Rows | `max(arr_act_utc)` in Train | Post-Cutoff Leaks |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| **Fold 01 (`2025-01`)** | `[2025-01-01, 2025-02-01)` | `1,497,642` | `3,919` (`3,919` / `0`) | `67,480` | `2024-12-30T15:35:00+00:00` | `0` |
+| **Fold 02 (`2025-02`)** | `[2025-02-01, 2025-03-01)` | `1,564,590` | `4,451` (`4,451` / `0`) | `58,973` | `2025-01-30T08:09:00+00:00` | `0` |
+| **Fold 03 (`2025-03`)** | `[2025-03-01, 2025-04-01)` | `1,623,558` | `4,456` (`4,456` / `0`) | `62,760` | `2025-02-27T06:54:00+00:00` | `0` |
+| **Fold 04 (`2025-04`)** | `[2025-04-01, 2025-05-01)` | `1,686,616` | `4,158` (`4,158` / `0`) | `62,208` | `2025-03-30T06:20:00+00:00` | `0` |
+| **Fold 05 (`2025-05`)** | `[2025-05-01, 2025-06-01)` | `1,748,578` | `4,404` (`4,404` / `0`) | `64,591` | `2025-04-29T06:28:00+00:00` | `0` |
+| **Fold 06 (`2025-06`)** | `[2025-06-01, 2025-07-01)` | `1,813,564` | `4,009` (`4,009` / `0`) | `63,000` | `2025-05-30T06:57:00+00:00` | `0` |
+| **Fold 07 (`2025-07`)** | `[2025-07-01, 2025-08-01)` | `1,876,233` | `4,340` (`4,340` / `0`) | `66,591` | `2025-06-29T07:03:00+00:00` | `0` |
+| **Fold 08 (`2025-08`)** | `[2025-08-01, 2025-09-01)` | `1,942,795` | `4,369` (`4,369` / `0`) | `65,296` | `2025-07-30T07:07:00+00:00` | `0` |
+| **Fold 09 (`2025-09`)** | `[2025-09-01, 2025-10-01)` | `2,008,611` | `3,849` (`3,849` / `0`) | `63,938` | `2025-08-30T06:48:00+00:00` | `0` |
+| **Fold 10 (`2025-10`)** | `[2025-10-01, 2025-11-01)` | `2,072,129` | `4,269` (`4,269` / `0`) | `66,131` | `2025-09-29T06:25:00+00:00` | `0` |
+| **Fold 11 (`2025-11`)** | `[2025-11-01, 2025-12-01)` | `2,138,224` | `4,305` (`4,305` / `0`) | `62,134` | `2025-10-30T07:54:00+00:00` | `0` |
+| **Fold 12 (`2025-12`)** | `[2025-12-01, 2026-01-01)` | `2,200,623` | `4,040` (`4,040` / `0`) | `66,327` | `2025-11-29T06:38:00+00:00` | `0` |
+| **`2025/2026` Pre-Holdout Fit (`2023–2025`)** | `2026-01-01 00:00` | `2,266,835` | `4,155` (`4,155` / `0`) | — | `2025-12-30T08:25:00+00:00` | `0` |
+| **`2025/2026` Calibration Fit (`2025` only)** | `2026-01-01 00:00` | `765,274` | `4,155` (`4,155` / `0`) | — | `2025-12-30T08:25:00+00:00` | `0` |
+
+- **Sum of 12 out-of-fold 2025 validation windows:** `769,429` (`100%` of the 2025 clean population, pairwise disjoint).
+- **`2025/2026` boundary purge impact:** purging `2025-12-30..31` BRT (`4,155` flights) before fitting any holdout-deployed artifact (such as the `M1-10`/`M1-12` post-hoc calibrator on 2025 OOF predictions) prevents **`64` flights arriving `>= 2026-01-01 00:00 BRT`** (`122` arriving after the earliest 2026 $T-2\text{ h}$ cutoff `2025-12-31 22:00 BRT`) from leaking into 2026 holdout evaluation.
+
