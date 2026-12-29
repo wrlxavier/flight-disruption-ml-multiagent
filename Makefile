@@ -1,4 +1,4 @@
-.PHONY: help install data manifest verify-data audit lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -19,6 +19,12 @@ verify-data: ## Verify all consumed source files against data/manifest.json
 
 audit: ## Run empirical raw-data audit directly over data/raw/
 	uv run python -m flight_ml.infrastructure.data.cli audit
+
+sanitize-vra: ## Sanitize raw ANAC VRA CSVs with Polars into data/interim/
+	uv run python -m flight_ml.infrastructure.data.cli sanitize-vra
+
+ingest-auxiliary: ## Ingest METAR, aerodromes, and holidays into data/interim/
+	uv run python -m flight_ml.infrastructure.data.cli ingest-auxiliary
 
 lint: ## Run Ruff linter
 	uv run ruff check src tests
