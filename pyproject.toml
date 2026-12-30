@@ -11,6 +11,7 @@ dependencies = [
     "mlflow>=3.0,<4",
     "numpy>=2.2.0",
     "polars>=2.2.0",
+    "scikit-learn>=1.6.0",
 ]
 
 [dependency-groups]
@@ -72,6 +73,10 @@ explicit_package_bases = true
 warn_unreachable = true
 show_error_codes = true
 pretty = true
+
+[[tool.mypy.overrides]]
+module = ["sklearn", "sklearn.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

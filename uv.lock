@@ -896,6 +896,7 @@ dependencies = [
     { name = "mlflow" },
     { name = "numpy" },
     { name = "polars" },
+    { name = "scikit-learn" },
 ]
 
 [package.dev-dependencies]
@@ -914,6 +915,7 @@ requires-dist = [
     { name = "mlflow", specifier = ">=3.0,<4" },
     { name = "numpy", specifier = ">=2.2.0" },
     { name = "polars", specifier = ">=2.2.0" },
+    { name = "scikit-learn", specifier = ">=1.6.0" },
 ]
 
 [package.metadata.requires-dev]

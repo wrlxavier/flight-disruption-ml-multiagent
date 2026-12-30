@@ -1084,7 +1084,10 @@ def _train_and_score_single_fold(
         "dep_sched_utc": val_dep_utc,
         "flight_keys": val_keys,
         "fold_indices": np.full(y_val.size, fold_spec.fold_index, dtype=np.int16),
-        "fold_labels": np.full(y_val.size, fold_spec.fold_label, dtype=np.str_),
+        "fold_labels": np.repeat(
+            np.array([fold_spec.fold_label], dtype=np.str_),
+            y_val.size,
+        ),
         "prior_train_prevalence": np.full(y_val.size, train_prevalence, dtype=np.float64),
         "raw_prob": val_probs,
         "raw_score": val_raw_scores,

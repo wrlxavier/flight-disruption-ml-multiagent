@@ -1,4 +1,4 @@
-.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin train lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin train calibrate lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -40,6 +40,9 @@ rolling-origin: ## Run 12-fold 2025 CPU LightGBM rolling-origin harness and log 
 
 train: ## Re-run the 2025 ablation ladder (Steps 0-3) and target comparison into MLflow 3 SQLite
 	uv run python -m flight_ml.infrastructure.evaluation.cli train
+
+calibrate: ## Run 2025 walk-forward probability calibration (Raw vs. Platt vs. Isotonic) into MLflow 3 SQLite
+	uv run python -m flight_ml.infrastructure.evaluation.cli calibrate
 
 lint: ## Run Ruff linter
 	uv run ruff check src tests

@@ -261,13 +261,44 @@ Candidate calibration methods — **raw (identity)**, **Platt scaling (sigmoid)*
    - **Companion diagnostics (always logged):** forward-evaluated **`ece_uniform_10`**, `mce_quantile_10`, `mce_uniform_10`, and full reliability curves (pooled and per-fold).
 3. **Honest fallback rule:** If neither Platt (sigmoid) nor isotonic improves forward-evaluated **`ece_quantile_10`** over raw scores without degrading **`brier`**, the result is documented honestly below and an **identity calibrator** is selected so the atomic `model + calibrator` serving contract (`M1-12`) holds unchanged.
 
-#### Walk-Forward 2025 Calibration Comparison (*Pending execution*)
+#### Walk-Forward 2025 Calibration Comparison (`2025-02` .. `2025-12` BRT, `11` Folds, `701,949` Flights, `334` Active BRT Days, `0` Holdout Rows)
+
+- **Reproducible command:** `make calibrate` (`uv run python -m flight_ml.infrastructure.evaluation.cli calibrate`) evaluates Raw (Identity), Platt (Sigmoid), and Isotonic via `CalibratedClassifierCV(FrozenEstimator(RawScorePassthroughClassifier()), cv=2)` directly on `raw_score` (log-odds margin via `decision_function`, zero `cv="prefit"`), logs all 3 runs across Folds `02..12` to MLflow 3 SQLite (`experiment = "m1-10-calibration"`), persists the deterministic governance report [`docs/reports/calibration_2025.json`](reports/calibration_2025.json) (zero row-level data), freezes [`config/calibration_config.json`](../config/calibration_config.json) for `M1-12`, and writes strictly forward-evaluated Folds `02..12` calibrated OOF predictions (`data/processed/oof_step3_calibrated_2025.parquet`) for `M1-13`.
+- **Fold `01` (`2025-01`, `67,480` rows):** serves exclusively as the initial dual-purged calibration fit window (`63,029` rows after 48 h purge) for Fold `02` (`2025-02`) and is never mixed into evaluated metrics or `M1-13` handoff predictions.
 
 | Method | Forward `ece_quantile_10` (Pooled / Fold Mean ± Std) | Forward `ece_uniform_10` (Pooled) | Forward `brier` | Forward `log_loss` | Hard Gates (`[0, 1]` & Monotonic) | Selection Outcome |
 | --- | ---: | ---: | ---: | ---: | :---: | --- |
-| **Raw (Identity)** | — | — | — | — | — | *Pending execution* |
-| **Platt (Sigmoid)** | — | — | — | — | — | *Pending execution* |
-| **Isotonic** | — | — | — | — | — | *Pending execution* |
+| **Raw (Identity)** | `0.00181` (`0.00336 ± 0.00231`) | `0.00169` | `0.02556` (`0.025557`) | `0.11321` | **PASS** | Baseline (Raw) |
+| **Platt (Sigmoid)** | **`0.00110`** (`0.00340 ± 0.00187`) | **`0.00129`** | **`0.02555` (`0.025554`)** | `0.11322` | **PASS** | **SELECTED** |
+| **Isotonic** | `0.00139` (`0.00367 ± 0.00190`) | `0.00124` | `0.02557` (`0.025572`) | `0.11353` | **PASS** | Rejected (Degraded Brier) |
+
+#### Companion Ranking, Ex-December (`2025-02..2025-11`), and Tail/Discretization Diagnostics
+
+| Method | `BSS (causal_prior / realized)` | `ROC-AUC` | `PR-AUC (Lift)` | `P@5% (pooled / daily BRT)` | Ex-Dec `ECE(Q10)` / `Brier` (`10` Folds, `635,622` rows) | Unique Probs (`zeros` / `ones`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Raw (Identity)** | `+0.0586` / `+0.0582` | `0.7464` | `0.1445` (`5.18x`) | `15.73%` / `9.16%` | `0.00110` / `0.02284` | `701,907` (`0` / `0`) |
+| **Platt (Sigmoid)** | **`+0.0588`** / **`+0.0584`** | `0.7462` | `0.1436` (`5.15x`) | **`15.76%`** / `9.16%` | **`0.00086`** / `0.02285` | `701,907` (`0` / `0`) |
+| **Isotonic** | `+0.0581` / `+0.0577` | `0.7454` | `0.1410` (`5.05x`) | `15.63%` / `9.12%` | `0.00093` / `0.02287` | `1,029` (`745` / `10`) |
+
+#### Side-by-Side Pooled Forward Quantile-10 Reliability Curves (`701,949` Flights)
+
+| Decile | Raw (`mean_p` / `emp_y` / `gap`) | Platt (`mean_p` / `emp_y` / `gap`) | Isotonic (`mean_p` / `emp_y` / `gap`) |
+| ---: | ---: | ---: | ---: |
+| `0` | `0.00575` / `0.00513` (`+0.00062`) | `0.00634` / `0.00499` (`+0.00136`) | `0.00534` / `0.00553` (`-0.00019`) |
+| `1` | `0.00845` / `0.00859` (`-0.00014`) | `0.00926` / `0.00845` (`+0.00082`) | `0.00824` / `0.00867` (`-0.00043`) |
+| `2` | `0.01066` / `0.01101` (`-0.00035`) | `0.01165` / `0.01174` (`-0.00009`) | `0.01118` / `0.01088` (`+0.00030`) |
+| `3` | `0.01292` / `0.01405` (`-0.00113`) | `0.01406` / `0.01346` (`+0.00060`) | `0.01405` / `0.01417` (`-0.00012`) |
+| `4` | `0.01549` / `0.01617` (`-0.00068`) | `0.01681` / `0.01657` (`+0.00024`) | `0.01664` / `0.01608` (`+0.00056`) |
+| `5` | `0.01863` / `0.01972` (`-0.00108`) | `0.02017` / `0.01930` (`+0.00087`) | `0.02080` / `0.02006` (`+0.00074`) |
+| `6` | `0.02273` / `0.02382` (`-0.00108`) | `0.02455` / `0.02418` (`+0.00037`) | `0.02550` / `0.02462` (`+0.00088`) |
+| `7` | `0.02874` / `0.03096` (`-0.00221`) | `0.03095` / `0.03087` (`+0.00008`) | `0.03159` / `0.02990` (`+0.00169`) |
+| `8` | `0.03974` / `0.04046` (`-0.00071`) | `0.04256` / `0.04069` (`+0.00188`) | `0.04419` / `0.04092` (`+0.00328`) |
+| **`9`** | **`0.09916` / `0.10927` (`-0.01011`)** | **`0.10420` / `0.10893` (`-0.00472`)** | **`0.10389` / `0.10966` (`-0.00576`)** |
+
+- **Selection Decision (`M1-10`):** Under the pre-registered Section 3.2 rule, **Platt scaling (`platt`) is selected** and frozen in [`config/calibration_config.json`](../config/calibration_config.json) (`fallback_to_identity = false`):
+  - **Primary & Brier non-degradation:** Platt passed every `[0, 1]` and monotonicity hard gate across all 11 forward folds (analytical `platt_a <= 0` and dense-grid verification; max `sklearn` parity diff `1.11e-16`), reduced pooled forward `ece_quantile_10` by **`-0.00071` (`-39.2%`, `0.00181 -> 0.00110`)** and `ece_uniform_10` (`0.00169 -> 0.00129`), cut the top-decile `H6` under-prediction gap more than in half (`-0.01011 -> -0.00472`; `MCE quantile-10` `0.01011 -> 0.00472`), and improved pooled `brier` (`0.025557 -> 0.025554`, `BSS causal_prior` `+0.0586 -> +0.0588`).
+  - **Why Isotonic was rejected:** Isotonic reduced `ece_quantile_10` (`0.00139`) less than Platt, **degraded `brier`** (`0.025572 > 0.025557`, failing the Section 3.2 non-degradation gate), degraded `log_loss` (`0.11353` vs. `0.11321`), and collapsed continuous probabilities into `1,029` discrete steps with **`745` exact `0.0`s and `10` exact `1.0`s** (undesirable for cost-threshold gating $t^*$).
+  - **Honest per-fold dispersion & ex-December disclosure:** On the 10-month ex-December slice (`2025-02..2025-11`, `635,622` flights), Platt still outperforms both Raw (`0.00086` vs. `0.00110`) and Isotonic (`0.00093`), confirming the calibration gain is not an artifact of `2025-12`'s `6.33%` surge. Across individual months, Platt lowers worst-month error (`max ECE_Q10`: `0.00894 -> 0.00711`) and tightens fold spread (`std`: `0.00231 -> 0.00187`), while unweighted fold-mean `ECE_Q10` stays flat (`0.00340` vs. Raw `0.00336`) because expanding-window Platt slightly over-predicts during temporary low-prevalence troughs (`2025-06` at `2.20%`, `2025-08` at `1.66%`). Per Section 4, `M1-12` will fit the `@champion` Platt calibrator via `FrozenEstimator` specifically on the `2023–2024` champion booster's OOS predictions over the boundary-purged 2025 split (`765,274` rows; `0` arrivals in 2026).
 
 ---
 
