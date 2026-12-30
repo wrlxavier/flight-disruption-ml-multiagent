@@ -23,9 +23,13 @@ from flight_ml.domain.criticality import (
 from flight_ml.domain.cutoff import (
     CAUSAL_CUTOFF_HORIZON,
     CAUSAL_CUTOFF_HOURS,
+    METAR_ASOF_TOLERANCE,
+    METAR_ASOF_TOLERANCE_HOURS,
     CausalCutoff,
     compute_cutoff_utc,
     ensure_utc_datetime,
+    validate_causal_window,
+    validate_metar_tolerance,
 )
 from flight_ml.domain.entities import (
     FORBIDDEN_POST_CUTOFF_FEATURE_NAMES,
@@ -139,6 +143,8 @@ __all__ = [
     "HOLDOUT_START_UTC",
     "INITIAL_TRAIN_END_UTC",
     "LIVE_FEED_LAG",
+    "METAR_ASOF_TOLERANCE",
+    "METAR_ASOF_TOLERANCE_HOURS",
     "METRO_HUB_ICAOS",
     "PRIMARY_TARGET",
     "REFERENCE_HOLDOUT_2026_COUNT",
@@ -209,6 +215,8 @@ __all__ = [
     "is_severe_delay_45",
     "is_severe_delay_60",
     "utc_to_brt",
+    "validate_causal_window",
     "validate_history_lag",
+    "validate_metar_tolerance",
     "validate_probability",
 ]

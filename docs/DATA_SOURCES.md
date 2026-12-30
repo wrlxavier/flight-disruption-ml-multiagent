@@ -415,3 +415,53 @@ Evaluated strictly over `2023–2025` development data (`2,270,990` clean rows, 
 
 - **Empirical interpretation:** Short-horizon `30d`/`7d` rolling route and airline rates carry strong recent-regime signal under a live operational feed (`Step 1 Regime A`: `ROC-AUC = 0.6777`, `Precision@5% = 8.22%`, `BSS = +0.0146`). Honoring the 27-day ANAC VRA publication lag blinds those rolling windows to the most recent four weeks of carrier and seasonal regime shifts (`Step 1 Regime C`: `ROC-AUC = 0.6504`, `Precision@5% = 5.94%`, `BSS = -0.0061`), reproducing the static-schedule degradation and negative Brier Skill Score documented in [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC = 0.6387`, `Precision@5% = 5.92%`, `BSS = -0.0082`).
 
+---
+
+## 11. Step 2 Network-Cascade & Step 3 METAR Weather Features (`M1-06`)
+
+Real-time $T-2\text{ h}$ operational network-cascade features (Step 2) and backward as-of METAR weather features (Step 3) are implemented in [`src/flight_ml/infrastructure/features/network_cascade.py`](../src/flight_ml/infrastructure/features/network_cascade.py) and [`src/flight_ml/infrastructure/features/weather_metar.py`](../src/flight_ml/infrastructure/features/weather_metar.py), governed by the domain tolerance/window invariants in [`src/flight_ml/domain/cutoff.py`](../src/flight_ml/domain/cutoff.py). Together with the `38` frozen Step 1 columns (`M1-05`), they form a `77`-feature candidate superset (`38` Step 1 + `20` Step 2 + `19` Step 3) to be cataloged and reconciled against the `55`-feature v1 reference set in `M1-07` and evaluated/selected strictly on `2025` rolling-origin validation in `M1-09`.
+
+### 11.1 Step 2: Network-Cascade Feature Catalog (`20` Columns — Strictly Actual Timestamps)
+
+All `20` network features aggregate exclusively over flights whose **actual** departure (`dep_act_utc <= cutoff_utc`) or **actual** arrival (`arr_act_utc <= cutoff_utc`) occurred within half-open rolling windows `(cutoff_utc - W, cutoff_utc]` (`cutoff_utc = dep_sched_utc - 2h`), never using `dep_sched_utc` or `arr_sched_utc` as proxies:
+
+- **Channel A — Origin actual departures (`dep_act_utc`, `5` columns):** `orig_dep_count_2h`, `orig_dep_mean_delay_2h`, `orig_dep_del15_rate_2h`, `orig_dep_sev60_rate_2h`, `orig_dep_mean_delay_4h`.
+- **Channel B — Origin inbound actual arrivals (`arr_act_utc` at `dest == origin`, `4` columns):** `orig_arr_count_2h`, `orig_arr_mean_delay_2h`, `orig_arr_sev60_rate_2h`, `orig_arr_mean_delay_4h`.
+- **Channel C — Same-airline inbound actual arrivals at origin (`arr_act_utc` at `(airline, dest == origin)`, `3` columns):** `airline_orig_arr_count_3h`, `airline_orig_arr_mean_delay_3h`, `airline_orig_arr_sev60_rate_3h`.
+- **Channel D — Destination actual arrivals & departures (`4` columns):** `dest_arr_count_2h`, `dest_arr_mean_delay_2h`, `dest_arr_sev60_rate_2h`, `dest_dep_mean_delay_2h`.
+- **Channel E — Airline-wide & national system-wide cascade (`4` columns):** `airline_dep_mean_delay_2h`, `airline_arr_sev60_rate_3h`, `system_dep_mean_delay_2h`, `system_arr_sev60_rate_2h`.
+
+**Causality & numerical guarantees:**
+- **Structural stream isolation:** departure prefix tables project only `dep_act_utc` and `dep_delay_min` (never `arr_act_utc`/`arr_delay_min`), so airborne flights (`dep_act_utc <= cutoff_utc < arr_act_utc`) contribute only realized departure delay and zero arrival outcome.
+- **Exact `flight_key` self-exclusion:** sanitized operated flights allow `dep_delay_min == -120` (`dep_act_utc == cutoff_utc`; `1` real flight in `2023–2025` dev data and flight `8205` in M0-09 fixtures). Both departure and arrival streams subtract matched self-events across exact group keys and rolling intervals `(cutoff_utc - W, cutoff_utc]`.
+- **Empty-window & tie-handling semantics:** simultaneous 1-minute VRA ties are collapsed prior to cumulative prefix sums; counts are non-null `Int64 >= 0`; raw rates (`[0.0, 1.0]`) and unclamped signed mean delays (minutes) emit Polars `null` whenever post-exclusion `count == 0`.
+- **Real-time feed assumption:** requires a live operational flight-status feed that retrospective ANAC VRA CSVs do not provide (see [`docs/ARCHITECTURE.md`](ARCHITECTURE.md#operational-data-availability-assumption-live-status-feed-vs-anac-vra-publication-lag)).
+
+### 11.2 Step 3: METAR Weather Feature Catalog (`19` Columns — Backward As-Of `tolerance="2h"`)
+
+Backward as-of lookup at `cutoff_utc = dep_sched_utc - 2h` over the closed interval `[cutoff_utc - 2h, cutoff_utc]` (`allow_exact_matches=True`) on canonicalized `aerodrome_icao` for both origin and destination:
+
+- **Origin (`9` columns):** `origin_metar_missing`, `origin_visibility_sm`, `origin_ceiling_ft`, `origin_has_fog_mist`, `origin_has_thunderstorm`, `origin_has_precip`, `origin_wind_speed_kt`, `origin_temp_c`, `origin_dewpoint_spread_c`.
+- **Destination (`9` columns):** `dest_metar_missing`, `dest_visibility_sm`, `dest_ceiling_ft`, `dest_has_fog_mist`, `dest_has_thunderstorm`, `dest_has_precip`, `dest_wind_speed_kt`, `dest_temp_c`, `dest_dewpoint_spread_c`.
+- **Composite flag (`1` column):** `metar_missing` (`SNAPSHOT_METAR_MISSING_COLUMN`), defined as `origin_metar_missing | dest_metar_missing` (`1` whenever either origin or destination lacks an observation within `[cutoff_utc - 2h, cutoff_utc]`).
+
+**Empirical design notes (from `2023–2025` dev METAR, `2,111,586` rows, `0` holdout rows):**
+- `precip_1h_in` is `100%` constant `0.0` across Brazilian ASOS stations and is excluded; precipitation and convective activity are extracted via boundary-safe WMO/ICAO `wxcodes` regexes (`THUNDERSTORM_WX_REGEX` matching `TS`/`VCTS`/`±TSRA`/`±TSGR*`, and `PRECIP_WX_REGEX` matching `RA`/`DZ`/`SH`/`GR`/`GS` incl. `VCSH`), pre-derived as non-null `Int8` (`0`/`1`) prior to joining so clear-sky bulletins (`wxcodes is null`) yield `0` while missing endpoints (`*_metar_missing == 1`) yield `null` across all 8 weather columns (never zero-imputed).
+- `*_dewpoint_spread_c = temp_c - dewpoint_c` is validated for finiteness only (no `NaN`/`±inf`), permitting minor negative ASOS sensor/rounding noise on unseen data.
+- Both query functions expose an optional `include_observation_timestamps=True` hook (`_origin_metar_valid_utc`, `_dest_metar_valid_utc`, `_max_network_dep_act_utc`, `_max_network_arr_act_utc`) for attaching `TimestampedObservation` objects to `ContextSnapshot` in `M1-07`/`M2-02`; both validators explicitly reject these helper columns if passed as model features.
+
+### 11.3 Read-Only `2023–2025` Development Verification Diagnostics (`0` Holdout Rows Accessed)
+
+Verified over all **`2,270,990`** clean `2023–2025` flights (`dep_sched_utc < 2026-01-01 00:00 BRT`, `2,111,586` dev METAR observations, **`0` 2026 holdout rows accessed**):
+
+- **METAR `tolerance="2h"` missingness & coverage (`2023–2025` clean):**
+  - `origin_metar_missing == 1`: `67,557` (`2.97%` missing / `97.03%` covered)
+  - `dest_metar_missing == 1`: `75,828` (`3.34%` missing / `96.66%` covered)
+  - Composite `metar_missing == 1`: `141,155` (`6.22%` missing / `93.78%` both endpoints covered), reconciling cleanly with the `2023–2026` scheduled-flight coverage audit in Section 8.2 (`96.94%` / `96.57%` / `93.66%`).
+  - Matched weather prevalence: `origin_has_fog_mist = 3.39%`, `origin_has_thunderstorm = 2.24%`, `origin_has_precip = 8.91%`; `dest_has_fog_mist = 3.28%`, `dest_has_thunderstorm = 2.31%`, `dest_has_precip = 9.03%`.
+- **Network-cascade empty-window (`null`) rates (`2023–2025` clean):** `0.00%` on all 4 count columns and `system_*_2h`, `0.62%` on `airline_dep_mean_delay_2h`, `1.06%` on `airline_arr_sev60_rate_3h`, `11.50%–12.59%` on `4h` origin windows, `17.90%–21.28%` on `2h` airport windows, and `25.80%` on `airline_orig_arr_*_3h`.
+- **Integrity, 1-row parity & serving latency (`201` sampled dev flights incl. `dep_delay_min == -120`):**
+  - `0` non-finite values (`NaN`/`±inf`), `0` causal timestamp violations, and **`max_diff = 0.000e+00`** between vectorized batch `join_asof` and the $O(\log N)$ `search_sorted` 1-row serving path across all `39` M1-06 features.
+  - 1-row serving latency (with full schema & causal validation enabled): METAR **`0.91 ms` P50 / `1.07 ms` P95**, Network Cascade **`2.47 ms` P50 / `2.85 ms` P95**, combined **`3.39 ms` P50 / `3.80 ms` P95** (well inside the `< 25 ms` P95 Layer 1 serving SLO).
+
+
