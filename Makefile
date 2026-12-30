@@ -1,4 +1,4 @@
-.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -34,6 +34,9 @@ features: ## Build causal T-2 h feature matrices into data/processed/ (zero 2026
 
 lag-sensitivity: ## Measure 2025 performance sensitivity to 27-day ANAC VRA publication lag
 	uv run python -m flight_ml.infrastructure.evaluation.cli lag-sensitivity --write-json
+
+rolling-origin: ## Run 12-fold 2025 CPU LightGBM rolling-origin harness and log to MLflow 3 SQLite
+	uv run python -m flight_ml.infrastructure.evaluation.cli rolling-origin --experiment m1-08-harness-verification --tag run_purpose=harness_verification
 
 lint: ## Run Ruff linter
 	uv run ruff check src tests

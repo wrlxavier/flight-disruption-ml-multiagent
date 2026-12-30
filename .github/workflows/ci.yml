@@ -53,11 +53,16 @@ jobs:
         run: uv run mypy src tests
 
       - name: Run dependency vulnerability audit
-        # Temporarily ignore CVE-2026-92786 (GHSA-fhjh-xqqj-cjf5) affecting lightgbm <= 4.7.0:
-        # no patched upstream release exists on PyPI yet, and exploitation requires loading
-        # untrusted text-format LightGBM model files (not done in this codebase).
-        # Remove this flag once a patched lightgbm (>4.7.0) is released and locked in uv.lock.
-        run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-92786
+        # Temporarily ignore:
+        # - CVE-2026-92786 (GHSA-fhjh-xqqj-cjf5) affecting lightgbm <= 4.7.0:
+        #   no patched upstream release exists on PyPI yet, and exploitation requires loading
+        #   untrusted text-format LightGBM model files (not done in this codebase).
+        # - CVE-2026-137940 affecting pillow <= 13.0.0 (pulled transitively via
+        #   mlflow -> matplotlib -> pillow): no patched upstream release exists on PyPI yet,
+        #   and exploitation requires PIL.ImageMath division/modulo on crafted mode-I TIFFs
+        #   (this codebase never imports PIL or processes untrusted images).
+        # Remove each flag once a patched upstream release is published and locked in uv.lock.
+        run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-92786 --ignore-vuln CVE-2026-137940
 
       - name: Run unit, architecture, and leakage tests
         run: uv run pytest -m "unit or architecture or leakage"

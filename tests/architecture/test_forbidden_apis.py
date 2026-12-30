@@ -4,6 +4,7 @@ Forbidden APIs checked across ``src/`` and ``scripts/``:
 - ``mcp.server.fastmcp`` (use ``from fastmcp import FastMCP``)
 - ``create_react_agent`` (use ``create_agent``)
 - ``transition_model_version_stage`` (use MLflow 3 aliases ``@challenger``/``@champion``)
+- ``run_uuid`` (removed in MLflow 3; use ``run_id``)
 - ``cv="prefit"`` / ``cv='prefit'`` (use ``FrozenEstimator``)
 - ``langchain_mcp_adapters`` (use ``langchain.mcp.MCPAdapter``)
 """
@@ -143,6 +144,15 @@ def scan_source_for_forbidden_apis(source: str, file_path: Path) -> list[Forbidd
                         detail="Forbidden reference to 'transition_model_version_stage'",
                     )
                 )
+            elif node.id == "run_uuid":
+                violations.append(
+                    ForbiddenApiViolation(
+                        file_path=file_path,
+                        lineno=node.lineno,
+                        rule="forbidden-mlflow2-run-uuid",
+                        detail="Forbidden MLflow 2 identifier 'run_uuid' (use 'run_id')",
+                    )
+                )
 
         elif isinstance(node, ast.Attribute):
             chain = _attribute_chain(node)
@@ -162,6 +172,15 @@ def scan_source_for_forbidden_apis(source: str, file_path: Path) -> list[Forbidd
                         lineno=node.lineno,
                         rule="forbidden-transition-model-version-stage",
                         detail="Forbidden attribute 'transition_model_version_stage'",
+                    )
+                )
+            elif node.attr == "run_uuid":
+                violations.append(
+                    ForbiddenApiViolation(
+                        file_path=file_path,
+                        lineno=node.lineno,
+                        rule="forbidden-mlflow2-run-uuid",
+                        detail="Forbidden MLflow 2 attribute 'run_uuid' (use 'run_id')",
                     )
                 )
             elif chain == "mcp.server.fastmcp":
@@ -263,6 +282,14 @@ def test_repository_uses_no_forbidden_apis() -> None:
         (
             "from mlflow.tracking import transition_model_version_stage\n",
             "forbidden-transition-model-version-stage",
+        ),
+        (
+            "rid = run.info.run_uuid\n",
+            "forbidden-mlflow2-run-uuid",
+        ),
+        (
+            "run_uuid = 'abc123'\n",
+            "forbidden-mlflow2-run-uuid",
         ),
         (
             'cal = CalibratedClassifierCV(model, cv="prefit")\n',
