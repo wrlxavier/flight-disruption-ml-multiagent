@@ -32,8 +32,8 @@ Exit criteria are measurable numbers, committed artifacts, or commands that exit
 
 | Milestone | Title | Status | Scope Summary | Documented Misses |
 | --- | --- | --- | --- | --- |
-| **M0** | Foundations and data audit | In Progress | Repo skeleton, quality gate, CI, config/logging, scope/notices, data manifest & raw audit, synthetic fixtures | None |
-| **M1** | Causal model and MLOps | Not Started | Polars sanitization, T−2 h features, purge/firewall, LightGBM ablation, calibration, TreeSHAP, MLflow 3 champion, blind 2026 holdout, drift governance | None |
+| **M0** | Foundations and data audit | Completed | Repo skeleton, quality gate, CI, config/logging, scope/notices, data manifest & raw audit, synthetic fixtures | None |
+| **M1** | Causal model and MLOps | In Progress | Polars sanitization, T−2 h features, purge/firewall, LightGBM ablation, calibration, TreeSHAP, MLflow 3 champion, blind 2026 holdout, drift governance | None |
 | **M2** | Inference and replay service | Not Started | Clean Architecture FastAPI ML service, tactical prediction, holdout replay firewall, real backup flights, OpenAPI contract & latency benchmark | None |
 | **M3** | Tools, agents and evals | Not Started | Simulated B2B layer, ANAC/policy engines, FastMCP 4 tools, isolated `MCPAdapter`, LangGraph multi-agent flow, zero-LLM gate, guardrails, 60-scenario live evals vs. baseline | None |
 | **M4** | Replay showcase | Not Started | React + TypeScript UI (starts only after M1–M3 criteria are met or gaps documented), 3 crisis replays, triage funnel, two-view drawer, governance tab | None |
@@ -46,20 +46,20 @@ Exit criteria are measurable numbers, committed artifacts, or commands that exit
 ### M0 — Foundations and data audit
 Set up the project skeleton, quality gates and CI, then acquire the source data and verify the empirical facts the scope depends on. Nothing is modeled in this milestone. It establishes that the data is traceable by hash, that the known defects in it are reproducible, and that CI can run without real data or API keys.
 
-- [ ] `make check` exits 0 on a clean clone and in CI, with no API key in the environment.
-- [ ] `data/manifest.json` is committed with a SHA-256 for 100% of consumed source files, including 46 monthly VRA files (Jan/2023–Oct/2026).
-- [ ] `make verify-data` exits 0.
-- [ ] `make audit` reproduces the raw-level findings directly from `data/raw/`, or records and explains each difference in `docs/DATA_SOURCES.md`.
-- [ ] 0 data files tracked in Git under `data/raw/`, `data/interim/`, or `data/processed/` (except `.gitkeep`). *(Zero-tolerance — cannot be waived.)*
-- [ ] Import-boundary and forbidden-API tests pass, and each has a negative test proving it can fail.
+- [x] `make check` exits 0 on a clean clone and in CI, with no API key in the environment.
+- [x] `data/manifest.json` is committed with a SHA-256 for 100% of consumed source files, including 46 monthly VRA files (Jan/2023–Oct/2026).
+- [x] `make verify-data` exits 0.
+- [x] `make audit` reproduces the raw-level findings directly from `data/raw/`, or records and explains each difference in `docs/DATA_SOURCES.md`.
+- [x] 0 data files tracked in Git under `data/raw/`, `data/interim/`, or `data/processed/` (except `.gitkeep`). *(Zero-tolerance — cannot be waived.)*
+- [x] Import-boundary and forbidden-API tests pass, and each has a negative test proving it can fail.
 
 ---
 
 ### M1 — Causal model and MLOps
 Build the sanitization and T−2 h causal feature pipeline, the temporal splits with their 48-hour purge, and the LightGBM model with calibration and TreeSHAP. Register it in MLflow 3 with aliases and measure it on the blind 2026 holdout once. A good metric produced through leakage counts as a failure of this milestone.
 
-- [ ] Clean flight counts: 769,429 (2025) and 646,115 (Jan–Oct/2026), or each difference explained rule by rule.
-- [ ] Leakage suite passes: 0 training flights with actual arrival in 2025 or later; features unchanged when post-cutoff data is perturbed. *(Zero-tolerance — cannot be waived.)*
+- [x] Clean flight counts: 769,429 (2025) and 646,115 (Jan–Oct/2026), or each difference explained rule by rule.
+- [x] Leakage suite passes: 0 training flights with actual arrival in 2025 or later; features unchanged when post-cutoff data is perturbed. *(Zero-tolerance — cannot be waived.)*
 - [ ] Step 3 raw scores on 2025 rolling-origin, `y_sev60`: PR-AUC ≥ 0.110, ROC-AUC ≥ 0.715, Brier ≤ 0.0262, BSS ≥ +0.035, ECE ≤ 0.002, Precision@5% ≥ 0.130 *(all proposed tolerances around the reference benchmark)*.
 - [ ] `models:/<model-name>@champion` loads model and calibrator as one version; rollback is covered by a test.
 - [ ] TreeSHAP top-3 inference P95 < 25 ms on 1 CPU thread.

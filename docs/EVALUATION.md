@@ -109,21 +109,110 @@ Every rolling-origin run logged via [`mlflow_tracking.py`](../src/flight_ml/infr
 
 ---
 
-## 2. Ablation Ladder & Target Comparison (`M1-09` — Planned)
+## 2. Ablation Ladder, Target Comparison & Selection Protocol (`M1-09` — Pre-Registered)
 
-*To be populated in `M1-09` (`Step 0 -> Step 3` ablation ladder and `y_del15` / `y_sev45` / `y_sev60` comparison on 2025 rolling-origin validation).*
+All candidate comparisons, target evaluations, hyperparameter checks, and feature-selection decisions below are pre-registered **before** executing `M1-09` training runs and operate **strictly on the `2023–2025` development population (`769,429` clean 2025 flights; `0` 2026 holdout rows accessed)** under the frozen Section 1 protocol.
+
+### 2.1 Pre-Registered Ablation Ladder (`Step 0` $\to$ `Step 3`)
+
+Every rung is evaluated on the exact same 12 expanding monthly 2025 rolling-origin folds (`2025-01` .. `2025-12` BRT) for `y_sev60` and logged to MLflow 3 SQLite under the Section 1.3 contract:
+
+- **Step 0 (Non-ML Causal Baseline):** Causal route/airline historical rate without ML (`route_airline_30d`), reporting both `history_lag = 0d` (live-feed reference) and `history_lag = 27d` (ANAC VRA publication lag), anchored to the `M1-05` sensitivity study in [`docs/DATA_SOURCES.md` Section 10.3](DATA_SOURCES.md#103-measured-2025-performance-impact-of-the-27-day-anac-vra-lag-769429-clean-2025-flights).
+- **Step 1a (Static Checkout / VRA `27d` Lag):** The `38` Step 1 schedule, calendar, and historical features materialized honoring the 27-day ANAC VRA publication lag (no live operational feed; full VRA lag regime). This rung documents the empirical checkout-model discard rationale (`BSS < 0`, reconciling with [`docs/SCOPE.md`](SCOPE.md) and feeding the `M4-07` Governance tab) and **MUST** be persisted in the structured ablation artifact alongside Step 1b.
+- **Step 1b ($T-2\text{ h}$ Schedule + Live History `0d` Lag):** The same `38` Step 1 features materialized with `history_lag = 0d`, serving as the apples-to-apples live-feed baseline for isolating incremental Step 2 and Step 3 gains.
+- **Step 2 (+ $T-2\text{ h}$ Network Cascade):** `Step 1b` (`38`) + `20` strict-actual-timestamp network-cascade features (`58` features total), isolating the marginal lift from live operational propagation.
+- **Step 3 (+ $T-2\text{ h}$ METAR Weather):** `Step 2` (`58`) + `19` backward as-of (`tolerance="2h"`) METAR weather features (`77` features total), isolating the marginal lift from local aviation weather.
+
+> **Transparency Note (`M1-08` Harness Verification Run vs. `55`-Feature v1 Reference):**
+> During `M1-08`, one isolated untuned CPU LightGBM Step 3 harness verification run (`experiment=m1-08-harness-verification`, `77` features, `seed=20261226`, `num_boost_round=200`, `0` holdout rows) was executed to verify end-to-end harness determinism and MLflow 3 lineage logging, measuring pooled 2025 `ROC-AUC = 0.7409`, `PR-AUC = 0.1363` (`4.89x` lift), `Brier = 0.02564`, `BSS (causal_prior) = +0.0543` (`BSS (realized) = +0.0539`), `ECE (quantile-10) = 0.00181`, `ECE (uniform-10) = 0.00135`, `Precision@5% (pooled) = 15.05%`, and `Precision@5% (daily BRT mean) = 8.92%`. `M1-09` will explicitly decompose this gain over the `55`-feature v1 reference benchmark in [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC = 0.7213`, `PR-AUC = 0.1149`, `Brier = 0.02596`, `BSS = +0.0418`, `ECE = 0.00064`, `Precision@5% = 13.59%`) across the full `Step 0 -> Step 3` ladder.
+
+#### Ablation Ladder Results (`y_sev60`, 2025 Rolling-Origin — *Pending execution*)
+
+| Rung | Features / Lag Regime | ROC-AUC | PR-AUC (`Lift`) | Brier | BSS (`causal_prior` / `realized`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) | Status |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| **Step 0** (`lag=27d`) | Non-ML `route_airline_30d` (`27d` lag) | — | — | — | — | — | — | *Pending execution* |
+| **Step 0** (`lag=0d`) | Non-ML `route_airline_30d` (`0d` lag) | — | — | — | — | — | — | *Pending execution* |
+| **Step 1a** | `38` Step 1 features (VRA `27d` lag, checkout discard) | — | — | — | — | — | — | *Pending execution* |
+| **Step 1b** | `38` Step 1 features (live history `0d` lag) | — | — | — | — | — | — | *Pending execution* |
+| **Step 2** | `58` features (`Step 1b` + `20` network cascade) | — | — | — | — | — | — | *Pending execution* |
+| **Step 3** | `77` features (`Step 2` + `19` METAR `tolerance="2h"`) | — | — | — | — | — | — | *Pending execution* |
+
+### 2.2 Pre-Registered Target Comparison (`y_del15`, `y_sev45`, `y_sev60`)
+
+To empirically verify the target choice documented in [`docs/SCOPE.md`](SCOPE.md) on the exact v2.2 clean 2025 population (`769,429` flights; `0` holdout rows), `M1-09` evaluates Step 3 under the identical 12-fold rolling-origin protocol for all three domain targets (`y_del15`, `y_sev45`, `y_sev60`), reporting both empirical target properties — 2025 prevalence and conditional escalation probability $P(\text{arr\_delay\_min} \ge 120 \mid \text{target} = 1)$ on 2025 clean flights — and predictive metrics:
+
+#### Target Comparison Results (Step 3, 2025 Rolling-Origin — *Pending execution*)
+
+| Target | Definition | 2025 Prevalence | $P(\text{arr\_delay\_min} \ge 120 \mid y = 1)$ | ROC-AUC | PR-AUC (`Lift`) | Brier | BSS (`causal_prior`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) | Status |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `y_del15` | `arr_delay_min > 15` | — | — | — | — | — | — | — | — | *Pending execution* |
+| `y_sev45` | `arr_delay_min > 45` | — | — | — | — | — | — | — | — | *Pending execution* |
+| `y_sev60` | `arr_delay_min > 60` *(primary)* | — | — | — | — | — | — | — | — | *Pending execution* |
+
+### 2.3 Lean, Hypothesis-Driven Tuning & Feature-Selection Policy (2025 Only)
+
+1. **Hyperparameter search budget (CPU LightGBM, zero validation peeking):** Evaluate a small, pre-motivated candidate set of **~6–8 CPU LightGBM configurations** on 2025 rolling-origin folds (`y_sev60`, fixed `num_boost_round`, no `valid_sets` early stopping). Candidates are chosen around explicit hypotheses — specifically investigating tree capacity (`num_leaves`, `min_data_in_leaf`), shrinkage/iteration budget (`learning_rate`, `num_boost_round`), and regularization (`lambda_l2`, `feature_fraction`) to examine top-decile / high-risk score convergence observed in the `M1-08` harness verification run — rather than exhaustive grid search.
+2. **Feature-subset selection contract:** Evaluate group-level or evidence-backed feature subsets strictly via `RollingOriginConfig.feature_columns` (never rewriting or branching the online serving fast-paths in `point_in_time.py`). If any features are pruned relative to `FEATURE_REGISTRY_V1` (`v1.0.0`, `77` features), `M1-09` **MUST** mint and commit a new versioned feature registry snapshot (e.g., `v1.1.0`) before `M1-10` and `M1-12` consume it.
+
+#### Candidate Tuning & Feature-Selection Summary (*Pending execution*)
+
+| Candidate ID | Feature Set / Registry Version | Key Hyperparameters (`lr`, `rounds`, `leaves`, `min_leaf`, reg.) | ROC-AUC | PR-AUC | Brier | BSS (`causal_prior`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) | Selection Decision |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| — | *Pending execution in `M1-09`.* | — | — | — | — | — | — | — | *Pending execution* |
 
 ---
 
-## 3. Probability Calibration (`M1-10` — Planned)
+## 3. Probability Calibration Protocol & Selection Rule (`M1-10` — Pre-Registered)
 
-*To be populated in `M1-10` (raw vs. Platt vs. isotonic calibration on 2025 out-of-fold predictions using `FrozenEstimator`, evaluated strictly forward in time).*
+All calibration comparisons are pre-registered **before** inspecting calibrated 2025 metrics and execute strictly on the 2025 out-of-fold predictions of the `M1-09` selected model (`0` 2026 holdout rows accessed).
+
+### 3.1 Strictly Forward-in-Time Walk-Forward Protocol within 2025
+
+Candidate calibration methods — **raw (identity)**, **Platt scaling (sigmoid)**, and **isotonic regression** (wrapped in `FrozenEstimator` whenever scikit-learn is used; `cv="prefit"` is strictly forbidden) — are evaluated via an **expanding monthly walk-forward protocol within 2025**:
+
+- For each evaluated 2025 month $f$ with BRT start boundary $B_f$, each calibrator is fitted **strictly on earlier dual-purged 2025 OOF predictions** (`dep_sched_utc < B_f - 48h` and `arr_act_utc <= B_f - 2h`, strictly from folds `< f`) and evaluated out-of-sample on Fold $f$.
+- Both **pooled forward-evaluated metrics** across all evaluated 2025 folds and **per-fold dispersion** (`mean`, `std`, `min`, `max`) are logged so that a single high-prevalence seasonal month (`2025-12` at `6.33%`, vs. `1.66%–3.85%` in `2025-01..11`) cannot dominate a single static split.
+
+### 3.2 Frozen Pre-Comparison Selection Rule
+
+1. **Hard eligibility gates (mandatory):**
+   - Calibrated probabilities MUST lie strictly within `[0.0, 1.0]` with zero `NaN`/`±inf` values.
+   - The calibration map MUST be **monotonic non-decreasing** in raw model score ($\hat{s}_i \le \hat{s}_j \implies \hat{p}_{\text{cal}, i} \le \hat{p}_{\text{cal}, j}$).
+2. **Primary metric & tie-breakers:**
+   - **Primary selection metric:** forward-evaluated **`ece_quantile_10`** (lowest wins).
+   - **Tie-breakers:** forward-evaluated **`brier`** first, then **`log_loss`**.
+   - **Companion diagnostics (always logged):** forward-evaluated **`ece_uniform_10`**, `mce_quantile_10`, `mce_uniform_10`, and full reliability curves (pooled and per-fold).
+3. **Honest fallback rule:** If neither Platt (sigmoid) nor isotonic improves forward-evaluated **`ece_quantile_10`** over raw scores without degrading **`brier`**, the result is documented honestly below and an **identity calibrator** is selected so the atomic `model + calibrator` serving contract (`M1-12`) holds unchanged.
+
+#### Walk-Forward 2025 Calibration Comparison (*Pending execution*)
+
+| Method | Forward `ece_quantile_10` (Pooled / Fold Mean ± Std) | Forward `ece_uniform_10` (Pooled) | Forward `brier` | Forward `log_loss` | Hard Gates (`[0, 1]` & Monotonic) | Selection Outcome |
+| --- | ---: | ---: | ---: | ---: | :---: | --- |
+| **Raw (Identity)** | — | — | — | — | — | *Pending execution* |
+| **Platt (Sigmoid)** | — | — | — | — | — | *Pending execution* |
+| **Isotonic** | — | — | — | — | — | *Pending execution* |
 
 ---
 
-## 4. Champion Training Window & Registration (`M1-12` — Planned)
+## 4. Champion Training Window, Calibrator Boundary & MLflow 3 Registration (`M1-12` — Pre-Registered)
 
-*To be populated in `M1-12` (atomic model + calibrator packaging under `@challenger` / `@champion` MLflow 3 aliases, preserving the `2023–2024` booster training window so `2025` remains untouched for calibration).*
+To eliminate both distribution mismatch and `2025/2026` boundary leakage before the one-shot blind 2026 holdout evaluation (`M1-14`), `M1-12` enforces a strict separation between the **`M1-10` calibration-method selection study** and the **`@champion` calibrator fit**:
+
+1. **Method selection (`M1-10`) vs. Champion fitting (`M1-12`):** `M1-10` uses the 12-fold rolling-origin 2025 OOF predictions (generated by 12 progressively larger expanding boosters) solely to choose **which calibration method** (identity, Platt/sigmoid, or isotonic) generalizes best forward in time. That rolling-origin calibrator is **never** reused in the `@champion` artifact.
+2. **Champion booster training window (`2023–2024` dual-purged):** The `@champion` LightGBM booster and its `CategoricalVocabEncoder` are trained exclusively on the dual-purged **`2023–2024` initial training window** (`1,497,642` clean flights; `dep_sched_utc` in `[2023-01-01 00:00 BRT, 2024-12-30 00:00 BRT)` with `arr_act_utc <= 2024-12-31 22:00 BRT`; **`0` arrivals in 2025**).
+3. **Champion calibrator fitting window (`2025` with `2025/2026` boundary purge):** Using the method selected in `M1-10`, the `@champion` `FrozenEstimator` calibrator (or identity calibrator under the Section 3.2 fallback rule) **MUST** be fitted specifically on the **out-of-sample predictions of that single `2023–2024` booster** over the **`2025` split purged by `build_2025_2026_boundary_purge_spec()`** (`765,274` clean flights; excluding `4,155` flights on `2025-12-30..31` BRT; **`0` arrivals in 2026** and `0` arrivals after `2025-12-31 22:00 BRT`). Omitting the `2025/2026` 48-hour + arrival-tail boundary purge is strictly prohibited.
+4. **Atomic MLflow 3 packaging & alias promotion:** The `2023–2024` booster, serialized `CategoricalVocabEncoder`, selected `FrozenEstimator`/identity calibrator, feature registry version/hash, and `data/manifest.json` lineage tags are packaged into **one atomic MLflow 3 registered model version**, registered under `@challenger` and promoted to `@champion` (with tested rollback via alias reassignment; deprecated stages are forbidden).
+
+#### Champion Artifact & Lineage Record (*Pending execution*)
+
+| Field | Pre-Registered Contract | Measured / Recorded Value |
+| --- | --- | --- |
+| Registered Model / Alias | `models:/<model-name>@champion` (promoted from `@challenger`) | *Pending execution* |
+| Booster Training Window | Dual-purged `2023–2024` (`1,497,642` rows; `0` arrivals in 2025) | *Pending execution* |
+| Calibrator Fitting Window | Single `2023–2024` booster OOS predictions on `2025` purged via `build_2025_2026_boundary_purge_spec()` (`765,274` rows; `0` arrivals in 2026) | *Pending execution* |
+| Calibrator Method | Selected in `M1-10` (Platt, isotonic via `FrozenEstimator`, or identity fallback) | *Pending execution* |
+| Feature Registry Version & Hash | Committed `config/feature_registry_*.json` | *Pending execution* |
+| Rollback Verification | Automated test reassigning `@champion` to prior version | *Pending execution* |
 
 ---
 

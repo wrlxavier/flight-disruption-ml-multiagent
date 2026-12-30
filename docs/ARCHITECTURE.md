@@ -186,6 +186,15 @@ Consequently, computing point-in-time historical rates (`M1-05`), $T-2\text{ h}$
 4. **Empirical Sensitivity Evidence (`M1-05`):**
    - Controlled 12-fold 2025 rolling-origin measurements comparing `history_lag = 0d` against `history_lag = 27d` (recorded in [`docs/DATA_SOURCES.md` Section 10](DATA_SOURCES.md#10-step-1-schedule-calendar--causal-historical-rate-features-and-27-day-lag-sensitivity-m1-05)) show that honoring the 27-day VRA lag without a live feed degrades Step 1 `ROC-AUC` by `-0.0273` (`0.6777 -> 0.6504`), `PR-AUC` by `-0.0173` (`-27.2%` relative), and pooled `Precision@5%` by `-2.28 pp` (`8.22% -> 5.94%`), while flipping the Brier Skill Score negative (`+0.0146 -> -0.0061`). Production live-feed ingestion architecture is tracked in `ADR-02` below.
 
+### 2026 Replay Firewall Boundary Contract (`M2-02` / `M2-05`)
+
+- **Strict Outcome Stripping for Replay Targets & Backups:** `load_holdout_for_replay()` strips every `FORBIDDEN_POST_CUTOFF_FEATURE_NAMES` column and remains the **sole** reader for **replay target flight batches** and **same-day backup flight searches**, guaranteeing that zero post-cutoff outcomes, statuses, or cancellations enter decision payloads.
+- **Why Point-in-Time 2026 Telemetry Is Required for Replay Feature Indexes:** Computing causal $T-2\text{ h}$ `NetworkCascadeIndex` and `HistoricalRateIndex` features during 2026 crisis-day replays (`2026-04-09`, `2026-06-24..26`, `2026-09-26`) requires point-in-time access to historical movement telemetry (`dep_act_utc`, `arr_act_utc`, `dep_delay_min`, `arr_delay_min`) for flights already completed at or before each target flight's `cutoff_utc` inside 2026.
+- **Mandatory `M2-02` Infrastructure Boundary:** In `M2-02`, the infrastructure layer **MUST** add a **dedicated, firewall-audited point-in-time telemetry reader** strictly scoped to constructing `PointInTimeFeatureIndex` for authorized replay serving. That reader MUST:
+  1. Never expose raw outcome columns to API/use-case callers (telemetry stays encapsulated inside `PointInTimeFeatureIndex` and is queried strictly at or before `cutoff_utc` with self-exclusion),
+  2. Never call `load_holdout_for_final_evaluation()` from the replay API, and
+  3. Never leave the feature index truncated at `2025-12-31` during 2026 replay.
+
 ---
 
 ## ADR-02: Phase 3 Production Evolution Plan (Placeholder — M5-05)
