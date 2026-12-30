@@ -109,56 +109,133 @@ Every rolling-origin run logged via [`mlflow_tracking.py`](../src/flight_ml/infr
 
 ---
 
-## 2. Ablation Ladder, Target Comparison & Selection Protocol (`M1-09` — Pre-Registered)
+## 2. Ablation Ladder, Target Comparison & Step 3 Selection (`M1-09`)
 
-All candidate comparisons, target evaluations, hyperparameter checks, and feature-selection decisions below are pre-registered **before** executing `M1-09` training runs and operate **strictly on the `2023–2025` development population (`769,429` clean 2025 flights; `0` 2026 holdout rows accessed)** under the frozen Section 1 protocol.
+All candidate comparisons, target evaluations, hyperparameter checks, and feature-selection decisions below were pre-registered **before** executing `M1-09` training runs and executed **strictly on the `2023–2025` development population (`769,429` clean 2025 flights; `0` 2026 holdout rows accessed)** under the frozen Section 1 protocol.
 
-### 2.1 Pre-Registered Ablation Ladder (`Step 0` $\to$ `Step 3`)
+- **Reproducible command:** `make train` (`uv run python -m flight_ml.infrastructure.evaluation.cli train`) reads the frozen selection config [`config/step3_model_config.json`](../config/step3_model_config.json), re-runs the complete `Step 0 -> Step 3` ablation ladder and `y_del15`/`y_sev45`/`y_sev60` target comparison into MLflow 3 SQLite (`experiment = "m1-09-ablation-ladder"`), and persists the deterministic aggregated governance artifact [`docs/reports/ablation_ladder_2025.json`](reports/ablation_ladder_2025.json) (zero row-level data; ready for `M4-07`'s `GET /v1/governance/summary`).
 
-Every rung is evaluated on the exact same 12 expanding monthly 2025 rolling-origin folds (`2025-01` .. `2025-12` BRT) for `y_sev60` and logged to MLflow 3 SQLite under the Section 1.3 contract:
+### 2.1 Ablation Ladder (`Step 0` $\to$ `Step 3`, `y_sev60`, 2025 Rolling-Origin)
 
-- **Step 0 (Non-ML Causal Baseline):** Causal route/airline historical rate without ML (`route_airline_30d`), reporting both `history_lag = 0d` (live-feed reference) and `history_lag = 27d` (ANAC VRA publication lag), anchored to the `M1-05` sensitivity study in [`docs/DATA_SOURCES.md` Section 10.3](DATA_SOURCES.md#103-measured-2025-performance-impact-of-the-27-day-anac-vra-lag-769429-clean-2025-flights).
-- **Step 1a (Static Checkout / VRA `27d` Lag):** The `38` Step 1 schedule, calendar, and historical features materialized honoring the 27-day ANAC VRA publication lag (no live operational feed; full VRA lag regime). This rung documents the empirical checkout-model discard rationale (`BSS < 0`, reconciling with [`docs/SCOPE.md`](SCOPE.md) and feeding the `M4-07` Governance tab) and **MUST** be persisted in the structured ablation artifact alongside Step 1b.
-- **Step 1b ($T-2\text{ h}$ Schedule + Live History `0d` Lag):** The same `38` Step 1 features materialized with `history_lag = 0d`, serving as the apples-to-apples live-feed baseline for isolating incremental Step 2 and Step 3 gains.
-- **Step 2 (+ $T-2\text{ h}$ Network Cascade):** `Step 1b` (`38`) + `20` strict-actual-timestamp network-cascade features (`58` features total), isolating the marginal lift from live operational propagation.
-- **Step 3 (+ $T-2\text{ h}$ METAR Weather):** `Step 2` (`58`) + `19` backward as-of (`tolerance="2h"`) METAR weather features (`77` features total), isolating the marginal lift from local aviation weather.
+Every rung is evaluated on the exact same 12 expanding monthly 2025 rolling-origin folds (`2025-01` .. `2025-12` BRT, `769,429` rows, `21,447` `y_sev60` positives = `2.7874%` prevalence) using the frozen selected Step 3 CPU LightGBM hyperparameters (`H6_high_cap_deep_conv__F0_full_77`, `seed=20261226`, `num_threads=8`, `deterministic=True`, `force_col_wise=True`, zero `valid_sets` early stopping) across Steps 1–3 so every rung delta isolates pure feature or lag-regime lift:
 
-> **Transparency Note (`M1-08` Harness Verification Run vs. `55`-Feature v1 Reference):**
-> During `M1-08`, one isolated untuned CPU LightGBM Step 3 harness verification run (`experiment=m1-08-harness-verification`, `77` features, `seed=20261226`, `num_boost_round=200`, `0` holdout rows) was executed to verify end-to-end harness determinism and MLflow 3 lineage logging, measuring pooled 2025 `ROC-AUC = 0.7409`, `PR-AUC = 0.1363` (`4.89x` lift), `Brier = 0.02564`, `BSS (causal_prior) = +0.0543` (`BSS (realized) = +0.0539`), `ECE (quantile-10) = 0.00181`, `ECE (uniform-10) = 0.00135`, `Precision@5% (pooled) = 15.05%`, and `Precision@5% (daily BRT mean) = 8.92%`. `M1-09` will explicitly decompose this gain over the `55`-feature v1 reference benchmark in [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC = 0.7213`, `PR-AUC = 0.1149`, `Brier = 0.02596`, `BSS = +0.0418`, `ECE = 0.00064`, `Precision@5% = 13.59%`) across the full `Step 0 -> Step 3` ladder.
+- **Step 0 (Non-ML Causal Baseline):** Causal route/airline historical rate without ML (`0.5 * route_sev60_rate_30d + 0.5 * airline_sev60_rate_30d`), reporting both `history_lag = 27d` (ANAC VRA publication lag) and `history_lag = 0d` (live-feed reference), logged across all 12 folds to MLflow 3 SQLite.
+- **Step 1a (`step1_checkout_lag27d` — Static Checkout / VRA `27d` Lag):** The `38` Step 1 schedule, calendar, and historical features materialized honoring the 27-day ANAC VRA publication lag (`27d` history + `27d + 48h` dual-purged fold training window; no live operational feed). Persisted alongside Step 1b in [`docs/reports/ablation_ladder_2025.json`](reports/ablation_ladder_2025.json) for [`docs/SCOPE.md`](SCOPE.md) reconciliation and the `M4-07` Governance tab.
+- **Step 1b (`step1_live_lag0d` — $T-2\text{ h}$ Schedule + Live History `0d` Lag):** The same `38` Step 1 features materialized with `history_lag = 0d` (`48h` dual-purged fold training window), serving as the apples-to-apples live-feed baseline for Steps 2 and 3.
+- **Step 2 (`step2_network_cascade` — + $T-2\text{ h}$ Network Cascade):** `Step 1b` (`38`) + `20` strict-actual-timestamp network-cascade features (`58` features total), isolating the marginal lift from live operational propagation.
+- **Step 3 (`step3_weather_metar` — + $T-2\text{ h}$ METAR Weather):** `Step 2` (`58`) + `19` backward as-of (`tolerance="2h"`) METAR weather features (`77` features total, `FEATURE_REGISTRY_V1` `v1.0.0`), isolating the marginal lift from local aviation weather.
 
-#### Ablation Ladder Results (`y_sev60`, 2025 Rolling-Origin — *Pending execution*)
+#### Pooled 2025 Out-of-Fold Ablation Ladder (`y_sev60`, `769,429` Flights, `2.7874%` Prevalence)
 
-| Rung | Features / Lag Regime | ROC-AUC | PR-AUC (`Lift`) | Brier | BSS (`causal_prior` / `realized`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) | Status |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| **Step 0** (`lag=27d`) | Non-ML `route_airline_30d` (`27d` lag) | — | — | — | — | — | — | *Pending execution* |
-| **Step 0** (`lag=0d`) | Non-ML `route_airline_30d` (`0d` lag) | — | — | — | — | — | — | *Pending execution* |
-| **Step 1a** | `38` Step 1 features (VRA `27d` lag, checkout discard) | — | — | — | — | — | — | *Pending execution* |
-| **Step 1b** | `38` Step 1 features (live history `0d` lag) | — | — | — | — | — | — | *Pending execution* |
-| **Step 2** | `58` features (`Step 1b` + `20` network cascade) | — | — | — | — | — | — | *Pending execution* |
-| **Step 3** | `77` features (`Step 2` + `19` METAR `tolerance="2h"`) | — | — | — | — | — | — | *Pending execution* |
+| Rung (`rung_id`) | Features / Lag Regime | ROC-AUC | PR-AUC (`Lift`) | Log-Loss | Brier | BSS (`causal_prior` / `realized`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Step 0 (`27d`)** (`step0_route_airline_30d_lag27d`) | `2` rates (`27d` VRA lag, non-ML) | `0.5858` | `0.0392` (`1.41x`) | `0.12573` | `0.02706` | `+0.0019` / `+0.0014` | `0.00538` / `0.00155` | `4.77%` / `4.96%` |
+| **Step 0 (`0d`)** (`step0_route_airline_30d_lag0d`) | `2` rates (`0d` live lag, non-ML) | `0.6243` | `0.0491` (`1.76x`) | `0.12377` | `0.02692` | `+0.0069` / `+0.0065` | `0.00255` / `0.00062` | `5.92%` / `5.88%` |
+| **Step 1a (`27d`)** (`step1_checkout_lag27d`) | `38` Step 1 (`27d` hist + `27d+48h` purge) | `0.6532` | `0.0478` (`1.71x`) | `0.12321` | `0.02702` | `+0.0035` / `+0.0030` | `0.00415` / `0.00224` | `6.23%` / `6.08%` |
+| **Step 1b (`0d`)** (`step1_live_lag0d`) | `38` Step 1 (`0d` live + `48h` purge) | `0.6758` | `0.0643` (`2.31x`) | `0.12082` | `0.02670` | `+0.0151` / `+0.0146` | `0.00196` / `0.00143` | `8.49%` / `6.73%` |
+| **Step 2 (`0d`)** (`step2_network_cascade`) | `58` features (`Step 1b` + `20` network) | `0.7304` | `0.1271` (`4.56x`) | `0.11517` | `0.02580` | `+0.0481` / `+0.0477` | `0.00166` / `0.00153` | `14.29%` / `8.28%` |
+| **Step 3 (`0d`)** (`step3_weather_metar`) | `77` features (`Step 2` + `19` METAR `2h`) | **`0.7441`** | **`0.1391` (`4.99x`)** | **`0.11355`** | **`0.02560`** | **`+0.0556` / `+0.0552`** | **`0.00177` / `0.00165`** | **`15.26%` / `9.15%`** |
 
-### 2.2 Pre-Registered Target Comparison (`y_del15`, `y_sev45`, `y_sev60`)
+#### Marginal Rung-to-Rung Gains (`y_sev60`, Pooled 2025)
 
-To empirically verify the target choice documented in [`docs/SCOPE.md`](SCOPE.md) on the exact v2.2 clean 2025 population (`769,429` flights; `0` holdout rows), `M1-09` evaluates Step 3 under the identical 12-fold rolling-origin protocol for all three domain targets (`y_del15`, `y_sev45`, `y_sev60`), reporting both empirical target properties — 2025 prevalence and conditional escalation probability $P(\text{arr\_delay\_min} \ge 120 \mid \text{target} = 1)$ on 2025 clean flights — and predictive metrics:
+| Transition | $\Delta\text{ROC-AUC}$ | $\Delta\text{PR-AUC}$ | $\Delta\text{Brier}$ | $\Delta\text{BSS (prior)}$ | $\Delta\text{P@5\% (pooled)}$ | $\Delta\text{P@5\% (daily BRT)}$ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Step 0 (0d)` vs. `Step 0 (27d)` | `+0.0386` | `+0.0099` | `-0.00014` | `+0.0051` | `+1.15 pp` | `+0.91 pp` |
+| `Step 1b (live 0d)` vs. `Step 1a (checkout 27d)` | `+0.0226` | `+0.0165` | `-0.00032` | `+0.0116` | `+2.26 pp` | `+0.65 pp` |
+| **`Step 2 (network cascade)` vs. `Step 1b (live 0d)`** | **`+0.0546`** | **`+0.0628`** | **`-0.00090`** | **`+0.0331`** | **`+5.79 pp`** | **`+1.55 pp`** |
+| **`Step 3 (METAR weather)` vs. `Step 2 (network)`** | **`+0.0137`** | **`+0.0120`** | **`-0.00020`** | **`+0.0075`** | **`+0.97 pp`** | **`+0.87 pp`** |
+| **`Step 3 (T-2h)` vs. `Step 1a (checkout 27d)`** | **`+0.0909`** | **`+0.0913`** | **`-0.00141`** | **`+0.0521`** | **`+9.03 pp`** | **`+3.07 pp`** |
 
-#### Target Comparison Results (Step 3, 2025 Rolling-Origin — *Pending execution*)
+#### Reconciliation of Step 1 Against [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC 0.6387`, `P@5% 5.92%`, `BSS -0.0082`)
+- **Untuned Step 1 under full 27-day ANAC VRA lag (`M1-05` `step1_regime_c_full_vra_lag27d`, `lr=0.05, r=200, L=31, min_leaf=50, lambda_l2=0.0`):** measured **`ROC-AUC = 0.6504`**, **`Precision@5% (pooled) = 5.94%`**, and **`BSS (causal_prior) = -0.0061`** (**`BSS (realized) = -0.0066`**) — directly reproducing `SCOPE.md`'s static-checkout `BSS < 0` failure (`-0.0082`) and near-6% top-ventile precision (`5.92%`). The modest `+0.0117` ROC-AUC edge over v1 (`0.6387`) stems from v2.2's enriched Step 1 features (sub-hour cyclical `dep_tod`, leap-year `doy`, Brazilian holiday/bridge features, 48h-buffered cancellation rates, stationary 30d counts, and Empirical-Bayes smoothing).
+- **Regularized Step 1a under the apples-to-apples `H6` ladder config (`step1_checkout_lag27d`, `lambda_l2=15.0`, `min_data_in_leaf=200`, `bagging_fraction=0.8`):** heavy L2/bagging regularization trims leave-variance across the 2024$\to$2025 prior shift (`3.12%` $\to$ `2.79%`), moving pooled `BSS` from `-0.0061` to a near-zero **`+0.0035`** (`+0.0030` realized), while **`3/12` monthly folds remain negative under causal-prior BSS** (`2025-01`: `-0.0492`, `2025-07`: `-0.0070`, `2025-08`: `-0.0024`) and **`4/12` months remain negative under realized-climatology BSS** (adding `2025-12`: `-0.0039`). Even with heavy regularization, `step1_checkout_lag27d` delivers `PR-AUC = 0.0478` (below non-ML `Step 0 (0d)` at `0.0491`), fails M1 raw calibration (`ECE uniform-10 = 0.00224 > 0.002`), and trails Step 3 by **`-0.0909` ROC-AUC**, **`-9.03 pp` Precision@5%**, and **`15.9x` lower BSS** — confirming why static Checkout prediction is discarded in favor of $T-2\text{ h}$ inference.
 
-| Target | Definition | 2025 Prevalence | $P(\text{arr\_delay\_min} \ge 120 \mid y = 1)$ | ROC-AUC | PR-AUC (`Lift`) | Brier | BSS (`causal_prior`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) | Status |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `y_del15` | `arr_delay_min > 15` | — | — | — | — | — | — | — | — | *Pending execution* |
-| `y_sev45` | `arr_delay_min > 45` | — | — | — | — | — | — | — | — | *Pending execution* |
-| `y_sev60` | `arr_delay_min > 60` *(primary)* | — | — | — | — | — | — | — | — | *Pending execution* |
+#### Comparison of Selected Step 3 Against [`docs/SCOPE.md`](SCOPE.md) & [`MILESTONES.md`](../MILESTONES.md)
 
-### 2.3 Lean, Hypothesis-Driven Tuning & Feature-Selection Policy (2025 Only)
+| Metric (`y_sev60`, Pooled 2025 OOF) | `SCOPE.md` v1 Reference (`55` feat.) | `MILESTONES.md` M1 Gate | `M1-09` Selected Step 3 (`H6`, `77` feat.) | Delta vs. `SCOPE.md` | Gate Status |
+| --- | ---: | ---: | ---: | ---: | :---: |
+| **ROC-AUC** | `0.7213` | `>= 0.715` | **`0.7441`** | `+0.0228` | **PASS** |
+| **PR-AUC** | `0.1149` | `>= 0.110` | **`0.1391`** | `+0.0242` | **PASS** |
+| **PR-AUC Lift** (over `2.7874%` prevalence) | `4.12x` *(over `2.79%`)* | — | **`4.99x`** | `+0.87x` | — |
+| **Brier Score** | `0.02596` | `<= 0.0262` | **`0.02560`** | `-0.00036` | **PASS** |
+| **BSS (`causal_prior` / `realized`)** | `+0.0418` | `>= +0.035` | **`+0.0556`** / **`+0.0552`** | `+0.0138` / `+0.0134` | **PASS** |
+| **ECE-10 (`uniform` — M1 gate counterpart)** | `0.00064` | `<= 0.002` | **`0.00165`** | `+0.00101` | **PASS** |
+| **ECE-10 (`quantile` — primary diagnostic)** | — | *Primary for `M1-10`* | **`0.00177`** | — | — |
+| **Precision@5% (`pooled` — M1 gate counterpart)** | `13.59%` | `>= 13.0%` | **`15.26%`** (`Recall@5% = 27.37%`) | `+1.67 pp` | **PASS** |
+| **Precision@5% (`daily BRT` mean / weighted)** | — | *Queue-capacity view* | **`9.15%`** / **`9.22%`** | — | — |
 
-1. **Hyperparameter search budget (CPU LightGBM, zero validation peeking):** Evaluate a small, pre-motivated candidate set of **~6–8 CPU LightGBM configurations** on 2025 rolling-origin folds (`y_sev60`, fixed `num_boost_round`, no `valid_sets` early stopping). Candidates are chosen around explicit hypotheses — specifically investigating tree capacity (`num_leaves`, `min_data_in_leaf`), shrinkage/iteration budget (`learning_rate`, `num_boost_round`), and regularization (`lambda_l2`, `feature_fraction`) to examine top-decile / high-risk score convergence observed in the `M1-08` harness verification run — rather than exhaustive grid search.
-2. **Feature-subset selection contract:** Evaluate group-level or evidence-backed feature subsets strictly via `RollingOriginConfig.feature_columns` (never rewriting or branching the online serving fast-paths in `point_in_time.py`). If any features are pruned relative to `FEATURE_REGISTRY_V1` (`v1.0.0`, `77` features), `M1-09` **MUST** mint and commit a new versioned feature registry snapshot (e.g., `v1.1.0`) before `M1-10` and `M1-12` consume it.
+- **Source of the v2.2 gain over the `55`-feature v1 reference:** Decomposed cleanly by our ablation ladder and Stage 2 subset checks: (1) audited METAR fixes (`'VV '` whitespace strip + cloud layers `1..4` + WMO thunderstorm/precip regexes) plus symmetric **destination METAR** (`+0.0040` ROC-AUC / `+0.0027` PR-AUC isolated directly by `F0_full_77` vs. `F1_origin_weather_only`), (2) five-channel actual-timestamp network propagation (`Step 1b -> Step 2`: `+0.0546` ROC-AUC, `+0.0628` PR-AUC, `+5.79 pp` P@5%), (3) live `0d` rolling historical rates (`Step 1a -> Step 1b`: `+0.0226` ROC-AUC), and (4) regularized shrinkage (`H6` vs. `H0`: `+0.0032` ROC-AUC, `+0.0028` PR-AUC, `-0.00036` LogLoss).
+- **Honest ECE disclosure:** Selected Step 3 passes the M1 raw-calibration gate (`ECE uniform-10 = 0.00165 <= 0.002`), while sitting higher than the v1 reference (`0.00064`) primarily because strong `H6` L2/bagging regularization leaves a `-0.00919` conservative under-prediction gap in the highest-risk quantile decile (`mean_p = 0.09784` vs. empirical `0.10703`, Deciles 0–8 all within `|gap| <= 0.00212`). Post-hoc walk-forward calibration (`M1-10`) directly targets this top-decile gap.
 
-#### Candidate Tuning & Feature-Selection Summary (*Pending execution*)
+#### Per-Fold Dispersion Across the Ablation Ladder (`12` Monthly 2025 Folds: `mean ± std [min .. max]`)
 
-| Candidate ID | Feature Set / Registry Version | Key Hyperparameters (`lr`, `rounds`, `leaves`, `min_leaf`, reg.) | ROC-AUC | PR-AUC | Brier | BSS (`causal_prior`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) | Selection Decision |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| — | *Pending execution in `M1-09`.* | — | — | — | — | — | — | — | *Pending execution* |
+| Rung | Fold ROC-AUC | Fold PR-AUC | Fold BSS (`causal_prior`) | Fold P@5% (`pooled`) | Fold P@5% (`daily BRT`) |
+| --- | --- | --- | --- | --- | --- |
+| `step0_route_airline_30d_lag27d` | `0.5867 ± 0.0329 [0.5291 .. 0.6426]` | `0.0408 ± 0.0120 [0.0238 .. 0.0665]` | `+0.0029 ± 0.0058 [-0.0127 .. +0.0087]` | `4.94% ± 1.35%` | `4.95% ± 1.39%` |
+| `step0_route_airline_30d_lag0d` | `0.5849 ± 0.0536 [0.4424 .. 0.6578]` | `0.0446 ± 0.0159 [0.0277 .. 0.0930]` | `+0.0072 ± 0.0049 [+0.0027 .. +0.0209]` | `5.43% ± 2.07%` | `5.86% ± 2.13%` |
+| `step1_checkout_lag27d` | `0.6456 ± 0.0272 [0.5924 .. 0.6911]` | `0.0497 ± 0.0234 [0.0260 .. 0.1123]` | `+0.0021 ± 0.0170 [-0.0492 .. +0.0197]` | `6.41% ± 3.28%` | `6.07% ± 2.91%` |
+| `step1_live_lag0d` | `0.6545 ± 0.0235 [0.6115 .. 0.6961]` | `0.0570 ± 0.0270 [0.0351 .. 0.1177]` | `+0.0123 ± 0.0093 [+0.0035 .. +0.0318]` | `7.05% ± 3.41%` | `6.72% ± 3.09%` |
+| `step2_network_cascade` | `0.7078 ± 0.0316 [0.6714 .. 0.7902]` | `0.0991 ± 0.0690 [0.0486 .. 0.2981]` | `+0.0359 ± 0.0342 [+0.0151 .. +0.1354]` | `12.32% ± 8.13%` | `8.26% ± 3.87%` |
+| **`step3_weather_metar`** | **`0.7219 ± 0.0296 [0.6795 .. 0.7971]`** | **`0.1094 ± 0.0693 [0.0494 .. 0.3061]`** | **`+0.0428 ± 0.0362 [+0.0206 .. +0.1464]`** | **`13.43% ± 8.43%`** | **`9.14% ± 4.02%`** |
+
+#### Selected Step 3 Per-Fold Breakdown (`2025-01` .. `2025-12` BRT, `y_sev60`)
+
+| Fold | Train Rows | Val Rows | Val Prev. | ROC-AUC | PR-AUC (`Lift`) | Brier | BSS (`prior` / `real.`) | ECE-10 (`Q` / `U`) | P@5% (`pooled` / `daily`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `2025-01` | `1,497,642` | `67,480` | `2.74%` | `0.7183` | `0.0791` (`2.89x`) | `0.02608` | `+0.0231` / `+0.0226` | `0.00190` / `0.00238` | `10.49%` / `9.03%` |
+| `2025-02` | `1,564,590` | `58,973` | `3.85%` | `0.7312` | `0.1458` (`3.79x`) | `0.03524` | `+0.0494` / `+0.0480` | `0.00696` / `0.00695` | `18.15%` / `15.59%` |
+| `2025-03` | `1,623,558` | `62,760` | `2.22%` | `0.7023` | `0.0659` (`2.97x`) | `0.02135` | `+0.0206` / `+0.0169` | `0.00156` / `0.00185` | `8.60%` / `7.37%` |
+| `2025-04` | `1,686,616` | `62,208` | `2.71%` | `0.7108` | `0.0757` (`2.79x`) | `0.02582` | `+0.0212` / `+0.0207` | `0.00362` / `0.00245` | `10.26%` / `8.16%` |
+| `2025-05` | `1,748,578` | `64,591` | `2.25%` | `0.7245` | `0.0718` (`3.20x`) | `0.02148` | `+0.0250` / `+0.0219` | `0.00288` / `0.00258` | `9.01%` / `7.06%` |
+| `2025-06` | `1,813,564` | `63,000` | `2.20%` | `0.7053` | `0.0836` (`3.79x`) | `0.02096` | `+0.0313` / `+0.0280` | `0.00293` / `0.00241` | `11.11%` / `8.30%` |
+| `2025-07` | `1,876,233` | `66,591` | `2.42%` | `0.7340` | `0.1053` (`4.35x`) | `0.02266` | `+0.0416` / `+0.0401` | `0.00166` / `0.00099` | `13.52%` / `9.40%` |
+| `2025-08` | `1,942,795` | `65,296` | `1.66%` | `0.6795` | `0.0494` (`2.97x`) | `0.01613` | `+0.0229` / `+0.0121` | `0.00200` / `0.00163` | `6.34%` / `5.27%` |
+| `2025-09` | `2,008,611` | `63,938` | `2.25%` | `0.7566` | `0.1829` (`8.13x`) | `0.02012` | `+0.0868` / `+0.0847` | `0.00307` / `0.00195` | `15.86%` / `6.43%` |
+| `2025-10` | `2,072,129` | `66,131` | `2.26%` | `0.6985` | `0.0730` (`3.22x`) | `0.02165` | `+0.0233` / `+0.0213` | `0.00196` / `0.00129` | `9.07%` / `6.62%` |
+| `2025-11` | `2,138,224` | `62,134` | `2.53%` | `0.7050` | `0.0744` (`2.94x`) | `0.02417` | `+0.0222` / `+0.0216` | `0.00133` / `0.00114` | `9.43%` / `7.56%` |
+| `2025-12` | `2,200,623` | `66,327` | `6.33%` | `0.7971` | `0.3061` (`4.83x`) | `0.05164` | `+0.1464` / `+0.1295` | `0.00894` / `0.00871` | `39.35%` / `19.46%` |
+
+### 2.2 Target Comparison (`y_del15`, `y_sev45`, `y_sev60`)
+
+Evaluated under the identical 12-fold 2025 rolling-origin protocol using the selected Step 3 configuration (`H6_high_cap_deep_conv__F0_full_77`, `77` features, `769,429` clean 2025 flights; `0` 2026 holdout rows):
+
+#### Target Comparison Results (Step 3 Selected Config, 2025 Rolling-Origin)
+
+| Target | Definition | 2025 Prevalence (`Positives`) | $P(\text{arr\_delay\_min} \ge 120 \mid y = 1)$ | ROC-AUC (`Fold Mean ± Std`) | PR-AUC (`Lift`) | Brier | BSS (`causal_prior` / `realized`) | ECE-10 (`quantile` / `uniform`) | P@5% (`pooled` / `daily BRT`) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `y_del15` | `arr_delay_min > 15` | `14.17%` (`109,042`) | `6.29%` (`6,864`) | `0.7349` (`0.7222 ± 0.0178`) | `0.3617` (`2.55x`) | `0.10777` | `+0.1174` / `+0.1140` | `0.00481` / `0.00484` | `51.19%` / `36.75%` |
+| `y_sev45` | `arr_delay_min > 45` | `4.22%` (`32,486`) | `21.13%` (`6,864`) | `0.7428` (`0.7216 ± 0.0253`) | `0.1813` (`4.29x`) | `0.03765` | `+0.0697` / `+0.0689` | `0.00215` / `0.00199` | `21.71%` / `12.94%` |
+| **`y_sev60`** | **`arr_delay_min > 60`** *(primary)* | **`2.79%` (`21,447`)** | **`32.00%` (`6,864`)** | **`0.7441` (`0.7219 ± 0.0296`)** | **`0.1391` (`4.99x`)** | **`0.02560`** | **`+0.0556` / `+0.0552`** | **`0.00177` / `0.00165`** | **`15.26%` / `9.15%`** |
+
+- **Empirical rationale confirmed (`docs/SCOPE.md` Section 1):** In clean 2025 operated flights, **`51.49%`** of `y_del15` positives (`56,147 / 109,042`; `51.79%` over 2023–2025) land in `[16, 31]` min — operational noise with zero ANAC Resolution 400/813 trigger and only a `6.29%` chance of reaching $\ge 120\text{ min}$. By contrast, `y_sev60` exactly reproduces `SCOPE.md`'s **`2.79%`** prevalence and **`32.00%`** conditional $\ge 120\text{ min}$ escalation rate (vs. **`21.13%`** for `y_sev45`), while achieving the highest discrimination (`ROC-AUC = 0.7441`), strongest top-of-list concentration (**`4.99x` PR-AUC lift** vs. `4.29x` and `2.55x`), and lowest raw calibration error (`ECE Q10 = 0.00177`, `U10 = 0.00165`).
+
+### 2.3 Lean, Hypothesis-Driven Tuning & Feature-Selection Results (2025 Only)
+
+1. **Pre-registered hyperparameter budget (`7` CPU LightGBM configs, `m1-09-step3-selection`, `seed=20261226`, `num_threads=8`, zero `valid_sets` early stopping):**
+   - Evaluated `H0_default` (`M1-08` reference) through `H6_high_cap_deep_conv` on full `FEATURE_REGISTRY_V1` (`77` features, `2025` OOF `y_sev60`).
+2. **Pre-registered feature-subset contract (`4` candidates strictly via `RollingOriginConfig.feature_columns`):**
+   - Evaluated `F0_full_77`, `F1_origin_weather_only` (dropping `9` `dest_*` METAR cols), `F2_no_cancel_history` (dropping `4` `*_cancel_rate_*` cols), and `F3_pruned_low_gain` (dropping `12` features with mean normalized in-fold gain `< 0.1%`, preserving `ContextSnapshot` columns `metar_missing` and `route_cancel_rate_30d`) on winning hyperparameters `H6_high_cap_deep_conv` without touching `point_in_time.py` serving fast paths.
+3. **Pre-registered 2025 selection rule:**
+   - Hard eligibility filter: all `MILESTONES.md` M1 Step 3 gates (`PR-AUC >= 0.110`, `ROC-AUC >= 0.715`, `Brier <= 0.0262`, `BSS >= +0.035`, `ECE uniform-10 <= 0.002`, `Precision@5% pooled >= 0.130`).
+   - Primary objective (`H0`–`H6`): lowest pooled 2025 `log_loss` subject to non-inferior `brier` (`<= best + 1e-5`) and `pr_auc` (`>= H0_default`), tie-breaking on `brier` then `ece_quantile_10`.
+   - Parsimony rule (`F0`–`F3`): retain `F0_full_77` (`v1.0.0`) unless a pruned subset strictly improves `log_loss` without degrading `brier`, `pr_auc`, or `ece_quantile_10`, or achieves parity (`delta_log_loss <= +5e-5`, `delta_brier <= +1e-5`, `delta_pr_auc >= -5e-4`) with $\ge 10\%$ fewer features.
+
+#### Candidate Tuning & Feature-Selection Summary (`2025` OOF `y_sev60`, `0` Holdout Rows)
+
+| Candidate ID | Feature Set / Registry | Key Hyperparameters (`lr`, `rounds`, `leaves`, `min_leaf`, reg.) | ROC-AUC | PR-AUC | Log-Loss | Brier | BSS (`prior`) | ECE-10 (`Q` / `U`) | P@5% (`pooled` / `daily`) | Selection Decision |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `H0_default` | `77` (`v1.0.0`) | `0.05`, `200`, `31`, `50`, `l2=0`, `ff=1.0` | `0.7409` | `0.1363` | `0.11391` | `0.02564` | `+0.0543` | `0.00181` / `0.00135` | `15.05%` / `8.92%` | Baseline (PASS) |
+| `H1_more_rounds` | `77` (`v1.0.0`) | `0.05`, `400`, `31`, `50`, `l2=0`, `ff=1.0` | `0.7397` | `0.1363` | `0.11392` | `0.02563` | `+0.0547` | `0.00129` / `0.00108` | `15.05%` / `8.93%` | Rejected (unreg. overfit) |
+| `H2_slow_shrinkage` | `77` (`v1.0.0`) | `0.03`, `500`, `31`, `100`, `l2=5`, `ff=0.8` | `0.7425` | `0.1386` | `0.11369` | `0.02561` | `+0.0553` | `0.00180` / `0.00144` | `15.31%` / `9.05%` | Runner-up (PASS) |
+| `H3_higher_capacity_reg` | `77` (`v1.0.0`) | `0.04`, `350`, `63`, `150`, `l2=10`, `ff=0.8` | `0.7424` | `0.1375` | `0.11372` | `0.02562` | `+0.0548` | `0.00168` / `0.00150` | `15.22%` / `9.17%` | Rejected (higher LL) |
+| `H4_conservative_reg` | `77` (`v1.0.0`) | `0.04`, `350`, `31`, `200`, `l2=20`, `ff=0.7`, `bf=0.8` | `0.7430` | `0.1381` | `0.11367` | `0.02562` | `+0.0550` | `0.00171` / `0.00147` | `15.22%` / `9.12%` | Rejected (higher LL) |
+| `H5_compact_shallow` | `77` (`v1.0.0`) | `0.05`, `400`, `15`, `100`, `l2=5`, `ff=0.8` | `0.7411` | `0.1360` | `0.11391` | `0.02564` | `+0.0541` | `0.00185` / `0.00136` | `15.09%` / `8.98%` | Rejected (lower cap.) |
+| **`H6_high_cap_deep_conv`** | **`77` (`v1.0.0`)** | **`0.03`, `500`, `63`, `200`, `l2=15`, `ff=0.75`, `bf=0.8`** | **`0.7441`** | **`0.1391`** | **`0.11355`** | **`0.02560`** | **`+0.0556`** | **`0.00177` / `0.00165`** | **`15.26%` / `9.15%`** | **SELECTED (Stage 1)** |
+| `F1_origin_weather_only` | `68` (no `dest_*` METAR) | `H6` hyperparams | `0.7401` | `0.1364` | `0.11397` | `0.02565` | `+0.0538` | `0.00175` / `0.00162` | `15.03%` / `9.02%` | Rejected (`-0.0040` ROC) |
+| `F2_no_cancel_history` | `73` (no cancel rates) | `H6` hyperparams | `0.7442` | `0.1390` | `0.11356` | `0.02561` | `+0.0554` | `0.00200` / `0.00181` | `15.24%` / `9.09%` | Rejected (worse ECE/LL) |
+| `F3_pruned_low_gain` | `65` (gain `>= 0.1%`) | `H6` hyperparams | `0.7440` | `0.1387` | `0.11360` | `0.02562` | `+0.0551` | `0.00197` / `0.00183` | `15.26%` / `9.11%` | Rejected (worse Brier/LL) |
+
+- **Final `M1-09` Selection Outcome:** Frozen in [`config/step3_model_config.json`](../config/step3_model_config.json) as **`H6_high_cap_deep_conv__F0_full_77`** retaining full **`FEATURE_REGISTRY_V1` (`v1.0.0`, `77` features)** — no registry version bump (`v1.1.0`) was required. Dropping destination METAR (`F1`) caused a sharp `-0.0040` ROC-AUC / `-0.0027` PR-AUC / `+0.00042` Log-Loss regression, empirically validating v2.2's symmetric origin + destination weather design.
 
 ---
 

@@ -36,6 +36,7 @@ import gc
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +46,12 @@ import numpy.typing as npt
 import polars as pl
 
 from flight_ml.domain import (
+    DEFAULT_DEPARTURE_PURGE_HORIZON,
     DEFAULT_DEPARTURE_PURGE_HOURS,
     FEATURE_REGISTRY_V1,
     FLIGHT_KEY_COLUMN,
     HOLDOUT_START_UTC,
+    LIVE_FEED_LAG,
     ROLLING_ORIGIN_FOLD_COUNT,
     TRAIN_START_UTC,
     VALIDATION_START_UTC,
@@ -56,15 +59,20 @@ from flight_ml.domain import (
     FeatureStep,
     InvalidFeatureParameterError,
     InvalidSnapshotError,
+    PurgeWindowSpec,
     RollingOriginFoldSpec,
     SplitLeakageError,
     SplitPartition,
     TargetName,
     build_2025_rolling_origin_fold_specs,
+    validate_history_lag,
 )
 from flight_ml.domain.cutoff import CAUSAL_CUTOFF_HOURS
 from flight_ml.infrastructure.data.manifest import DEFAULT_MANIFEST_REL_PATH
-from flight_ml.infrastructure.data.splits import materialize_rolling_origin_fold
+from flight_ml.infrastructure.data.splits import (
+    materialize_purged_training_window,
+    materialize_rolling_origin_fold,
+)
 from flight_ml.infrastructure.evaluation.metrics import (
     DEFAULT_ECE_N_BINS,
     DEFAULT_PRECISION_AT_K_FRACTION,
@@ -255,6 +263,9 @@ class RollingOriginConfig:
     target_column: TargetName = TargetName.Y_SEV60
     step: FeatureStep = FeatureStep.STEP_3_WEATHER_METAR
     feature_columns: tuple[str, ...] | None = None
+    history_lag: timedelta = LIVE_FEED_LAG
+    training_label_lag: timedelta = LIVE_FEED_LAG
+    collect_gain_importance: bool = False
     seed: int = DEFAULT_ROLLING_ORIGIN_SEED
     num_threads: int = DEFAULT_ROLLING_ORIGIN_THREADS
     num_boost_round: int = DEFAULT_ROLLING_ORIGIN_BOOST_ROUNDS
@@ -279,6 +290,16 @@ class RollingOriginConfig:
             )
         if not isinstance(self.step, FeatureStep):
             raise ValueError(f"step must be a FeatureStep; got {type(self.step).__name__}.")
+        validated_hist_lag = validate_history_lag(self.history_lag, field_name="history_lag")
+        validated_train_lag = validate_history_lag(
+            self.training_label_lag,
+            field_name="training_label_lag",
+        )
+        if not isinstance(self.collect_gain_importance, bool):
+            raise ValueError(
+                "collect_gain_importance must be a bool; "
+                f"got {type(self.collect_gain_importance).__name__}."
+            )
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
             raise ValueError(f"seed must be a non-negative integer; got {self.seed!r}.")
         if (
@@ -344,6 +365,8 @@ class RollingOriginConfig:
         build_feature_list_lineage(resolved_cols, step=self.step, registry=self.registry)
 
         object.__setattr__(self, "feature_columns", resolved_cols)
+        object.__setattr__(self, "history_lag", validated_hist_lag)
+        object.__setattr__(self, "training_label_lag", validated_train_lag)
         object.__setattr__(self, "lgbm_params", clean_lgbm)
         object.__setattr__(self, "experiment_name", self.experiment_name.strip())
         object.__setattr__(
@@ -466,14 +489,16 @@ class RollingOriginRunResult:
     holdout_rows_accessed: int
     total_elapsed_seconds: float
     mlflow_run: LoggedRunSummary | None = None
+    mean_normalized_gain_importance: dict[str, float] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize run summary (excluding row-level OOF arrays) to JSON-compatible dict."""
-        return {
+        payload: dict[str, Any] = {
             "config": {
                 "ece_n_bins": self.config.ece_n_bins,
                 "experiment_name": self.config.experiment_name,
                 "feature_count": len(self.config.resolved_feature_columns),
+                "history_lag_days": self.config.history_lag.total_seconds() / 86_400.0,
                 "lgbm_params": dict(sorted(self.config.lgbm_params.items())),
                 "num_boost_round": self.config.num_boost_round,
                 "num_threads": self.config.num_threads,
@@ -481,6 +506,9 @@ class RollingOriginRunResult:
                 "step": self.config.step.value,
                 "target_column": self.config.target_column.value,
                 "top_fraction": self.config.top_fraction,
+                "training_label_lag_days": (
+                    self.config.training_label_lag.total_seconds() / 86_400.0
+                ),
             },
             "data_manifest_sha256": (
                 self.data_manifest_lineage.manifest_sha256
@@ -497,6 +525,14 @@ class RollingOriginRunResult:
             "pooled_metrics": self.pooled_metrics.to_dict(include_calibration_curves=False),
             "total_elapsed_seconds": self.total_elapsed_seconds,
         }
+        if self.mean_normalized_gain_importance is not None:
+            payload["mean_normalized_gain_importance"] = dict(
+                sorted(
+                    self.mean_normalized_gain_importance.items(),
+                    key=lambda item: (-item[1], item[0]),
+                )
+            )
+        return payload
 
     def format_text(self) -> str:
         """Render a concise tabular summary of pooled and per-fold 2025 validation results."""
@@ -733,6 +769,86 @@ def validate_development_frames(
     )
 
 
+@dataclass(frozen=True)
+class LoadedProcessedTables:
+    """Validated, holdout-free 2023-2025 feature & target tables cached across multi-rung sweeps."""
+
+    features_df: pl.DataFrame
+    targets_df: pl.DataFrame
+    feature_matrix_lineage: FeatureMatrixManifestLineage | None
+    holdout_rows_accessed: int = 0
+
+
+def load_processed_development_tables(
+    processed_dir: Path,
+    *,
+    registry: FeatureRegistry = FEATURE_REGISTRY_V1,
+    expected_data_manifest_sha256: str | None = None,
+) -> LoadedProcessedTables:
+    """Load full validated 2023-2025 ``data/processed/`` tables once for multi-rung reuse.
+
+    Reads zero 2026 holdout rows, verifies ``feature_matrix_manifest.json`` when
+    present, checks every feature Parquet header against ``registry`` before
+    reading, and validates ``targets_dev_2023_2025.parquet`` fail-closed across
+    all three domain targets (``y_sev60``, ``y_sev45``, ``y_del15``).
+    """
+    train_path = processed_dir / FEATURES_TRAIN_FILENAME
+    bridge_path = processed_dir / FEATURES_BRIDGE_FILENAME
+    val_path = processed_dir / FEATURES_VAL_2025_FILENAME
+    targets_path = processed_dir / TARGETS_DEV_FILENAME
+    matrix_manifest_path = processed_dir / FEATURE_MATRIX_MANIFEST_FILENAME
+
+    for required in (train_path, bridge_path, val_path, targets_path):
+        if not required.is_file():
+            raise FileNotFoundError(
+                f"Required processed Parquet artifact not found: {required}. "
+                "Run `make features` first."
+            )
+
+    matrix_lineage: FeatureMatrixManifestLineage | None = None
+    if matrix_manifest_path.is_file():
+        matrix_lineage = verify_feature_matrix_manifest(
+            matrix_manifest_path,
+            expected_data_manifest_sha256=expected_data_manifest_sha256,
+            expected_registry_version=registry.version,
+            expected_registry_schema_hash=registry.schema_hash,
+        )
+
+    all_feature_cols = [
+        FLIGHT_KEY_COLUMN,
+        *registry.columns_for_step(FeatureStep.STEP_3_WEATHER_METAR),
+    ]
+    feature_parts: list[pl.DataFrame] = []
+    for path in (train_path, bridge_path, val_path):
+        lf = pl.scan_parquet(path)
+        schema_names = lf.collect_schema().names()
+        registry.validate_column_names(
+            schema_names,
+            step=FeatureStep.STEP_3_WEATHER_METAR,
+            allow_flight_key=True,
+        )
+        feature_parts.append(lf.select(all_feature_cols).collect())
+
+    features_df = pl.concat(feature_parts, how="vertical").rechunk()
+
+    targets_df = pl.read_parquet(targets_path)
+    for tgt in TargetName:
+        _validate_target_timestamps_fail_closed(targets_df, tgt.value)
+
+    if features_df.height != targets_df.height:
+        raise InvalidSnapshotError(
+            f"Row count mismatch between processed features ({features_df.height}) and "
+            f"targets ({targets_df.height})."
+        )
+
+    return LoadedProcessedTables(
+        features_df=features_df,
+        targets_df=targets_df,
+        feature_matrix_lineage=matrix_lineage,
+        holdout_rows_accessed=0,
+    )
+
+
 def load_processed_development_dataset(
     processed_dir: Path,
     *,
@@ -838,12 +954,34 @@ def _train_and_score_single_fold(
     fold_spec: RollingOriginFoldSpec,
     *,
     config: RollingOriginConfig,
-) -> tuple[RollingOriginFoldLogRecord, dict[str, Any]]:
-    """Train one dual-purged CPU LightGBM fold and return metrics + OOF payload."""
+) -> tuple[RollingOriginFoldLogRecord, dict[str, Any], npt.NDArray[np.float64] | None]:
+    """Train one dual-purged CPU LightGBM fold and return metrics, OOF payload, and gain."""
     t0 = time.perf_counter()
-    fold_data = materialize_rolling_origin_fold(aligned_df, fold_spec)
-    fold_train_df = fold_data.train_df
-    fold_val_df = fold_data.val_df
+    if config.training_label_lag > timedelta(0):
+        lagged_purge_spec = PurgeWindowSpec(
+            eval_start_utc=fold_spec.val_start_utc - config.training_label_lag,
+            departure_purge_horizon=DEFAULT_DEPARTURE_PURGE_HORIZON,
+        )
+        t_mat = materialize_purged_training_window(
+            aligned_df,
+            purge_spec=lagged_purge_spec,
+            window_start_utc=fold_spec.train_start_utc,
+            label=f"lagged_fold_{fold_spec.fold_index:02d}_{fold_spec.fold_label}",
+        )
+        fold_train_df = t_mat.train_df
+        fold_val_df = aligned_df.filter(
+            (pl.col("dep_sched_utc") >= _utc_lit(fold_spec.val_start_utc))
+            & (pl.col("dep_sched_utc") < _utc_lit(fold_spec.val_end_utc))
+        )
+        dep_cutoff_iso = lagged_purge_spec.departure_cutoff_utc.isoformat()
+        arr_cutoff_iso = lagged_purge_spec.arrival_completion_cutoff_utc.isoformat()
+    else:
+        fold_data = materialize_rolling_origin_fold(aligned_df, fold_spec)
+        t_mat = fold_data.train_materialization
+        fold_train_df = fold_data.train_df
+        fold_val_df = fold_data.val_df
+        dep_cutoff_iso = fold_spec.train_departure_end_utc.isoformat()
+        arr_cutoff_iso = fold_spec.train_arrival_cutoff_utc.isoformat()
 
     if fold_train_df.height == 0:
         raise SplitLeakageError(
@@ -896,6 +1034,15 @@ def _train_and_score_single_fold(
         num_boost_round=config.num_boost_round,
     )
 
+    fold_gain: npt.NDArray[np.float64] | None = None
+    if config.collect_gain_importance:
+        raw_gain = np.asarray(
+            booster.feature_importance(importance_type="gain"),
+            dtype=np.float64,
+        )
+        total_gain = float(np.sum(raw_gain))
+        fold_gain = raw_gain / total_gain if total_gain > 0.0 else np.zeros_like(raw_gain)
+
     val_raw_scores = np.asarray(booster.predict(x_val, raw_score=True), dtype=np.float64)
     val_probs = np.clip(np.asarray(booster.predict(x_val), dtype=np.float64), 0.0, 1.0)
     train_seconds = time.perf_counter() - t0
@@ -915,13 +1062,12 @@ def _train_and_score_single_fold(
         ece_n_bins=config.ece_n_bins,
     )
 
-    t_mat = fold_data.train_materialization
     record = RollingOriginFoldLogRecord(
         fold_index=fold_spec.fold_index,
         fold_label=fold_spec.fold_label,
         train_start_utc=fold_spec.train_start_utc.isoformat(),
-        departure_cutoff_utc=fold_spec.train_departure_end_utc.isoformat(),
-        arrival_completion_cutoff_utc=fold_spec.train_arrival_cutoff_utc.isoformat(),
+        departure_cutoff_utc=dep_cutoff_iso,
+        arrival_completion_cutoff_utc=arr_cutoff_iso,
         val_start_utc=fold_spec.val_start_utc.isoformat(),
         val_end_utc=fold_spec.val_end_utc.isoformat(),
         train_rows=t_mat.train_count,
@@ -944,7 +1090,7 @@ def _train_and_score_single_fold(
         "raw_score": val_raw_scores,
         "y_true": y_val,
     }
-    return record, oof_chunk
+    return record, oof_chunk, fold_gain
 
 
 def run_rolling_origin_validation(
@@ -1009,6 +1155,21 @@ def run_rolling_origin_from_processed(
     )
 
 
+def run_rolling_origin_on_dataset(
+    dataset: ProcessedDevelopmentDataset,
+    *,
+    config: RollingOriginConfig,
+    repo_root: Path | None = None,
+) -> RollingOriginRunResult:
+    """Execute 12-fold 2025 rolling-origin validation over an already-validated dataset."""
+    resolved_root = (repo_root if repo_root is not None else Path.cwd()).resolve()
+    return _run_rolling_origin_on_dataset(
+        dataset,
+        config=config,
+        repo_root=resolved_root,
+    )
+
+
 def _run_rolling_origin_on_dataset(
     dataset: ProcessedDevelopmentDataset,
     *,
@@ -1041,16 +1202,27 @@ def _run_rolling_origin_on_dataset(
 
     fold_records: list[RollingOriginFoldLogRecord] = []
     oof_chunks: list[dict[str, Any]] = []
+    fold_gains: list[npt.NDArray[np.float64]] = []
 
     for spec in fold_specs:
-        record, chunk = _train_and_score_single_fold(
+        record, chunk, fold_gain = _train_and_score_single_fold(
             dataset.aligned_df,
             spec,
             config=config,
         )
         fold_records.append(record)
         oof_chunks.append(chunk)
+        if fold_gain is not None:
+            fold_gains.append(fold_gain)
         gc.collect()
+
+    mean_gain_map: dict[str, float] | None = None
+    if fold_gains:
+        mean_gain = np.mean(np.vstack(fold_gains), axis=0)
+        mean_gain_map = {
+            col: float(val)
+            for col, val in zip(config.resolved_feature_columns, mean_gain.tolist(), strict=True)
+        }
 
     oof = OutOfFoldPredictions(
         flight_keys=np.concatenate([c["flight_keys"] for c in oof_chunks]),
@@ -1102,9 +1274,11 @@ def _run_rolling_origin_on_dataset(
         logged_params: dict[str, Any] = {
             "arrival_cutoff_hours": CAUSAL_CUTOFF_HOURS,
             "departure_purge_hours": DEFAULT_DEPARTURE_PURGE_HOURS,
+            "history_lag_days": config.history_lag.total_seconds() / 86_400.0,
             "num_boost_round": config.num_boost_round,
             "num_threads": config.num_threads,
             "seed": config.seed,
+            "training_label_lag_days": config.training_label_lag.total_seconds() / 86_400.0,
             "valid_sets_early_stopping": False,
         }
         canonical_lgbm = config.build_lgbm_train_params(train_rows=1_000_000)
@@ -1141,4 +1315,5 @@ def _run_rolling_origin_on_dataset(
         holdout_rows_accessed=0,
         total_elapsed_seconds=total_elapsed,
         mlflow_run=mlflow_summary,
+        mean_normalized_gain_importance=mean_gain_map,
     )
