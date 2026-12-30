@@ -31,6 +31,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from types import MappingProxyType
+from typing import Literal
 
 import polars as pl
 
@@ -50,8 +51,15 @@ from flight_ml.infrastructure.features.math_helpers import (
     ROUTE_SMOOTHING_WEIGHT,
     SYSTEM_COLD_START_NEUTRAL_MEAN_DELAY_MIN,
     SYSTEM_COLD_START_NEUTRAL_RATE,
+    compute_smoothed_mean_scalar,
+    compute_smoothed_rate_scalar,
     validate_smoothing_weight,
 )
+
+_FAST_PATH_MAX_ROWS: int = 64
+_US_PER_DAY: int = 86_400_000_000
+_WINDOW_30D_US: int = 30 * _US_PER_DAY
+_WINDOW_7D_US: int = 7 * _US_PER_DAY
 
 HISTORICAL_RATE_OUTPUT_COLUMNS: tuple[str, ...] = (
     "route_clean_count_30d",
@@ -160,19 +168,65 @@ def _canonicalize_route_and_airline(
     )
 
 
+def _timedelta_to_us(delta: timedelta) -> int:
+    return delta.days * 86_400_000_000 + delta.seconds * 1_000_000 + delta.microseconds
+
+
+def _compute_group_slices(sorted_df: pl.DataFrame, group_col: str) -> dict[str, tuple[int, int]]:
+    if sorted_df.height == 0:
+        return {}
+    grouped = (
+        sorted_df.select(pl.col(group_col))
+        .with_row_index("_idx")
+        .group_by(group_col, maintain_order=True)
+        .agg(
+            pl.col("_idx").first().alias("_offset"),
+            pl.len().alias("_length"),
+        )
+    )
+    return {
+        str(row[group_col]): (int(row["_offset"]), int(row["_length"]))
+        for row in grouped.iter_rows(named=True)
+    }
+
+
+def _search_sorted_int(
+    series: pl.Series,
+    value: int | str,
+    *,
+    side: Literal["left", "right"],
+) -> int:
+    pos = series.search_sorted(value, side=side)
+    if not isinstance(pos, int):
+        raise TypeError(f"Expected int index from Series.search_sorted; got {type(pos).__name__}.")
+    return pos
+
+
 @dataclass(frozen=True)
 class HistoricalRateIndex:
     """Immutable pre-aggregated prefix-sum index for batch and low-latency serving."""
 
     code_to_canonical: Mapping[str, str]
     global_clean_prefix: pl.DataFrame
+    global_clean_ts_us: pl.Series
     route_clean_prefix: pl.DataFrame
+    route_clean_ts_us: pl.Series
+    route_clean_slices: Mapping[str, tuple[int, int]]
     airline_clean_prefix: pl.DataFrame
+    airline_clean_ts_us: pl.Series
+    airline_clean_slices: Mapping[str, tuple[int, int]]
     self_clean_lookup: pl.DataFrame
+    self_clean_ts_us: pl.Series
     global_sched_prefix: pl.DataFrame
+    global_sched_ts_us: pl.Series
     route_sched_prefix: pl.DataFrame
+    route_sched_ts_us: pl.Series
+    route_sched_slices: Mapping[str, tuple[int, int]]
     airline_sched_prefix: pl.DataFrame
+    airline_sched_ts_us: pl.Series
+    airline_sched_slices: Mapping[str, tuple[int, int]]
     self_sched_lookup: pl.DataFrame
+    self_sched_ts_us: pl.Series
     clean_event_count: int
     scheduled_event_count: int
 
@@ -324,15 +378,20 @@ def build_historical_rate_index(
         .rechunk()
     )
 
-    self_clean_lookup = clean_events.select(
-        pl.col("flight_key"),
-        pl.col("_route_key").alias("_self_clean_route"),
-        pl.col("_norm_airline").alias("_self_clean_airline"),
-        pl.col("completed_utc").alias("_self_clean_ts"),
-        pl.col("_y_sev60").alias("_self_sev60"),
-        pl.col("_y_del15").alias("_self_del15"),
-        pl.col("_arr_delay_f64").alias("_self_delay"),
-    ).rechunk()
+    self_clean_lookup = (
+        clean_events.select(
+            pl.col("flight_key"),
+            pl.col("_route_key").alias("_self_clean_route"),
+            pl.col("_norm_airline").alias("_self_clean_airline"),
+            pl.col("completed_utc").alias("_self_clean_ts"),
+            pl.col("_y_sev60").alias("_self_sev60"),
+            pl.col("_y_del15").alias("_self_del15"),
+            pl.col("_arr_delay_f64").alias("_self_delay"),
+        )
+        .sort("flight_key")
+        .set_sorted("flight_key")
+        .rechunk()
+    )
 
     # 2. Scheduled cancellation completion stream (max(dep_sched_utc, arr_sched_utc)).
     sched_events = (
@@ -406,24 +465,49 @@ def build_historical_rate_index(
         .rechunk()
     )
 
-    self_sched_lookup = sched_events.select(
-        pl.col("flight_key"),
-        pl.col("_route_key").alias("_self_sched_route"),
-        pl.col("_norm_airline").alias("_self_sched_airline"),
-        pl.col("sched_completed_utc").alias("_self_sched_ts"),
-        pl.col("_is_cancel_int").alias("_self_cancel"),
-    ).rechunk()
+    self_sched_lookup = (
+        sched_events.select(
+            pl.col("flight_key"),
+            pl.col("_route_key").alias("_self_sched_route"),
+            pl.col("_norm_airline").alias("_self_sched_airline"),
+            pl.col("sched_completed_utc").alias("_self_sched_ts"),
+            pl.col("_is_cancel_int").alias("_self_cancel"),
+        )
+        .sort("flight_key")
+        .set_sorted("flight_key")
+        .rechunk()
+    )
 
     return HistoricalRateIndex(
         code_to_canonical=MappingProxyType(code_map),
         global_clean_prefix=global_clean_prefix,
+        global_clean_ts_us=global_clean_prefix["completed_utc"].to_physical(),
         route_clean_prefix=route_clean_prefix,
+        route_clean_ts_us=route_clean_prefix["completed_utc"].to_physical(),
+        route_clean_slices=MappingProxyType(
+            _compute_group_slices(route_clean_prefix, "_route_key")
+        ),
         airline_clean_prefix=airline_clean_prefix,
+        airline_clean_ts_us=airline_clean_prefix["completed_utc"].to_physical(),
+        airline_clean_slices=MappingProxyType(
+            _compute_group_slices(airline_clean_prefix, "_norm_airline")
+        ),
         self_clean_lookup=self_clean_lookup,
+        self_clean_ts_us=self_clean_lookup["_self_clean_ts"].to_physical(),
         global_sched_prefix=global_sched_prefix,
+        global_sched_ts_us=global_sched_prefix["sched_completed_utc"].to_physical(),
         route_sched_prefix=route_sched_prefix,
+        route_sched_ts_us=route_sched_prefix["sched_completed_utc"].to_physical(),
+        route_sched_slices=MappingProxyType(
+            _compute_group_slices(route_sched_prefix, "_route_key")
+        ),
         airline_sched_prefix=airline_sched_prefix,
+        airline_sched_ts_us=airline_sched_prefix["sched_completed_utc"].to_physical(),
+        airline_sched_slices=MappingProxyType(
+            _compute_group_slices(airline_sched_prefix, "_norm_airline")
+        ),
         self_sched_lookup=self_sched_lookup,
+        self_sched_ts_us=self_sched_lookup["_self_sched_ts"].to_physical(),
         clean_event_count=clean_events.height,
         scheduled_event_count=sched_events.height,
     )
@@ -513,6 +597,391 @@ def _smoothed_rate_expr(
     ).clip(0.0, 1.0)
 
 
+def _query_historical_rates_fast(
+    flight_keys: list[str],
+    airlines: list[str],
+    route_keys: list[str],
+    t_delay_us_list: list[int],
+    t_cancel_us_list: list[int],
+    index: HistoricalRateIndex,
+    *,
+    m_route: float,
+    m_airline: float,
+    m_airline_7d: float,
+) -> pl.DataFrame:
+    """True O(M log N) serving path using search_sorted on pre-sorted prefix slices."""
+    gc_ts = index.global_clean_ts_us
+    gc_n = index.global_clean_prefix["cum_n"]
+    gc_s60 = index.global_clean_prefix["cum_sev60"]
+    gc_d15 = index.global_clean_prefix["cum_del15"]
+    gc_del = index.global_clean_prefix["cum_delay"]
+    gc_bounds: tuple[int, int] | None = (0, gc_ts.len()) if gc_ts.len() > 0 else None
+
+    rc_ts = index.route_clean_ts_us
+    rc_slices = index.route_clean_slices
+    rc_n = index.route_clean_prefix["cum_n"]
+    rc_s60 = index.route_clean_prefix["cum_sev60"]
+    rc_d15 = index.route_clean_prefix["cum_del15"]
+    rc_del = index.route_clean_prefix["cum_delay"]
+
+    ac_ts = index.airline_clean_ts_us
+    ac_slices = index.airline_clean_slices
+    ac_n = index.airline_clean_prefix["cum_n"]
+    ac_s60 = index.airline_clean_prefix["cum_sev60"]
+
+    sc_fk = index.self_clean_lookup["flight_key"]
+    sc_route = index.self_clean_lookup["_self_clean_route"]
+    sc_airline = index.self_clean_lookup["_self_clean_airline"]
+    sc_ts_us = index.self_clean_ts_us
+    sc_s60 = index.self_clean_lookup["_self_sev60"]
+    sc_d15 = index.self_clean_lookup["_self_del15"]
+    sc_del = index.self_clean_lookup["_self_delay"]
+    sc_len = sc_fk.len()
+
+    gs_ts = index.global_sched_ts_us
+    gs_n = index.global_sched_prefix["cum_n"]
+    gs_can = index.global_sched_prefix["cum_cancel"]
+    gs_bounds: tuple[int, int] | None = (0, gs_ts.len()) if gs_ts.len() > 0 else None
+
+    rs_ts = index.route_sched_ts_us
+    rs_slices = index.route_sched_slices
+    rs_n = index.route_sched_prefix["cum_n"]
+    rs_can = index.route_sched_prefix["cum_cancel"]
+
+    as_ts = index.airline_sched_ts_us
+    as_slices = index.airline_sched_slices
+    as_n = index.airline_sched_prefix["cum_n"]
+    as_can = index.airline_sched_prefix["cum_cancel"]
+
+    ss_fk = index.self_sched_lookup["flight_key"]
+    ss_route = index.self_sched_lookup["_self_sched_route"]
+    ss_airline = index.self_sched_lookup["_self_sched_airline"]
+    ss_ts_us = index.self_sched_ts_us
+    ss_can = index.self_sched_lookup["_self_cancel"]
+    ss_len = ss_fk.len()
+
+    def _pos_at(
+        ts_series: pl.Series,
+        bounds: tuple[int, int] | None,
+        cutoff_us: int,
+    ) -> int | None:
+        if bounds is None:
+            return None
+        offset, length = bounds
+        if length == 0:
+            return None
+        sub = ts_series.slice(offset, length)
+        p = _search_sorted_int(sub, cutoff_us, side="right") - 1
+        return (offset + p) if p >= 0 else None
+
+    def _at_int(series: pl.Series, idx_pos: int | None) -> int:
+        return int(series[idx_pos]) if idx_pos is not None else 0
+
+    def _at_float(series: pl.Series, idx_pos: int | None) -> float:
+        return float(series[idx_pos]) if idx_pos is not None else 0.0
+
+    out_rc_30: list[int] = []
+    out_ac_30: list[int] = []
+    out_rs60_exp: list[float] = []
+    out_rs60_30: list[float] = []
+    out_rd15_30: list[float] = []
+    out_rmean_30: list[float] = []
+    out_as60_exp: list[float] = []
+    out_as60_30: list[float] = []
+    out_as60_7: list[float] = []
+    out_rcan_exp: list[float] = []
+    out_rcan_30: list[float] = []
+    out_acan_exp: list[float] = []
+    out_acan_30: list[float] = []
+
+    for i in range(len(flight_keys)):
+        fk = flight_keys[i]
+        al = airlines[i]
+        rk = route_keys[i]
+        td = t_delay_us_list[i]
+        td_30 = td - _WINDOW_30D_US
+        td_7 = td - _WINDOW_7D_US
+        tc = t_cancel_us_list[i]
+        tc_30 = tc - _WINDOW_30D_US
+
+        # Clean stream prefix lookups
+        i_gc_t = _pos_at(gc_ts, gc_bounds, td)
+        i_gc_30 = _pos_at(gc_ts, gc_bounds, td_30) if i_gc_t is not None else None
+        i_gc_7 = _pos_at(gc_ts, gc_bounds, td_7) if i_gc_t is not None else None
+
+        rc_b = rc_slices.get(rk)
+        i_rc_t = _pos_at(rc_ts, rc_b, td)
+        i_rc_30 = _pos_at(rc_ts, rc_b, td_30) if i_rc_t is not None else None
+
+        ac_b = ac_slices.get(al)
+        i_ac_t = _pos_at(ac_ts, ac_b, td)
+        i_ac_30 = _pos_at(ac_ts, ac_b, td_30) if i_ac_t is not None else None
+        i_ac_7 = _pos_at(ac_ts, ac_b, td_7) if i_ac_t is not None else None
+
+        gn_exp = _at_int(gc_n, i_gc_t)
+        gs60_exp = _at_int(gc_s60, i_gc_t)
+        gd15_exp = _at_int(gc_d15, i_gc_t)
+        gdel_exp = _at_float(gc_del, i_gc_t)
+
+        gn_w30 = gn_exp - _at_int(gc_n, i_gc_30)
+        gs60_w30 = gs60_exp - _at_int(gc_s60, i_gc_30)
+        gd15_w30 = gd15_exp - _at_int(gc_d15, i_gc_30)
+        gdel_w30 = gdel_exp - _at_float(gc_del, i_gc_30)
+
+        gn_w7 = gn_exp - _at_int(gc_n, i_gc_7)
+        gs60_w7 = gs60_exp - _at_int(gc_s60, i_gc_7)
+
+        rn_exp = _at_int(rc_n, i_rc_t)
+        rs60_exp = _at_int(rc_s60, i_rc_t)
+        rn_w30 = rn_exp - _at_int(rc_n, i_rc_30)
+        rs60_w30 = rs60_exp - _at_int(rc_s60, i_rc_30)
+        rd15_w30 = _at_int(rc_d15, i_rc_t) - _at_int(rc_d15, i_rc_30)
+        rdel_w30 = _at_float(rc_del, i_rc_t) - _at_float(rc_del, i_rc_30)
+
+        an_exp = _at_int(ac_n, i_ac_t)
+        as60_exp = _at_int(ac_s60, i_ac_t)
+        an_w30 = an_exp - _at_int(ac_n, i_ac_30)
+        as60_w30 = as60_exp - _at_int(ac_s60, i_ac_30)
+        an_w7 = an_exp - _at_int(ac_n, i_ac_7)
+        as60_w7 = as60_exp - _at_int(ac_s60, i_ac_7)
+
+        # Clean stream self-exclusion
+        if sc_len > 0:
+            p_sc = _search_sorted_int(sc_fk, fk, side="left")
+            if p_sc < sc_len and str(sc_fk[p_sc]) == fk:
+                sts = int(sc_ts_us[p_sc])
+                if sts <= td:
+                    s_s60 = int(sc_s60[p_sc])
+                    s_d15 = int(sc_d15[p_sc])
+                    s_del = float(sc_del[p_sc])
+                    in_30 = sts > td_30
+                    in_7 = sts > td_7
+                    same_r = str(sc_route[p_sc]) == rk
+                    same_a = str(sc_airline[p_sc]) == al
+
+                    gn_exp -= 1
+                    gs60_exp -= s_s60
+                    gd15_exp -= s_d15
+                    gdel_exp -= s_del
+                    if in_30:
+                        gn_w30 -= 1
+                        gs60_w30 -= s_s60
+                        gd15_w30 -= s_d15
+                        gdel_w30 -= s_del
+                    if in_7:
+                        gn_w7 -= 1
+                        gs60_w7 -= s_s60
+                    if same_r:
+                        rn_exp -= 1
+                        rs60_exp -= s_s60
+                        if in_30:
+                            rn_w30 -= 1
+                            rs60_w30 -= s_s60
+                            rd15_w30 -= s_d15
+                            rdel_w30 -= s_del
+                    if same_a:
+                        an_exp -= 1
+                        as60_exp -= s_s60
+                        if in_30:
+                            an_w30 -= 1
+                            as60_w30 -= s_s60
+                        if in_7:
+                            an_w7 -= 1
+                            as60_w7 -= s_s60
+
+        # Scheduled cancellation stream prefix lookups
+        i_gs_t = _pos_at(gs_ts, gs_bounds, tc)
+        i_gs_30 = _pos_at(gs_ts, gs_bounds, tc_30) if i_gs_t is not None else None
+
+        rs_b = rs_slices.get(rk)
+        i_rs_t = _pos_at(rs_ts, rs_b, tc)
+        i_rs_30 = _pos_at(rs_ts, rs_b, tc_30) if i_rs_t is not None else None
+
+        as_b = as_slices.get(al)
+        i_as_t = _pos_at(as_ts, as_b, tc)
+        i_as_30 = _pos_at(as_ts, as_b, tc_30) if i_as_t is not None else None
+
+        gsn_exp = _at_int(gs_n, i_gs_t)
+        gsc_exp = _at_int(gs_can, i_gs_t)
+        gsn_w30 = gsn_exp - _at_int(gs_n, i_gs_30)
+        gsc_w30 = gsc_exp - _at_int(gs_can, i_gs_30)
+
+        rsn_exp = _at_int(rs_n, i_rs_t)
+        rsc_exp = _at_int(rs_can, i_rs_t)
+        rsn_w30 = rsn_exp - _at_int(rs_n, i_rs_30)
+        rsc_w30 = rsc_exp - _at_int(rs_can, i_rs_30)
+
+        asn_exp = _at_int(as_n, i_as_t)
+        asc_exp = _at_int(as_can, i_as_t)
+        asn_w30 = asn_exp - _at_int(as_n, i_as_30)
+        asc_w30 = asc_exp - _at_int(as_can, i_as_30)
+
+        # Scheduled stream self-exclusion
+        if ss_len > 0:
+            p_ss = _search_sorted_int(ss_fk, fk, side="left")
+            if p_ss < ss_len and str(ss_fk[p_ss]) == fk:
+                ssts = int(ss_ts_us[p_ss])
+                if ssts <= tc:
+                    s_can = int(ss_can[p_ss])
+                    in_s30 = ssts > tc_30
+                    same_sr = str(ss_route[p_ss]) == rk
+                    same_sa = str(ss_airline[p_ss]) == al
+
+                    gsn_exp -= 1
+                    gsc_exp -= s_can
+                    if in_s30:
+                        gsn_w30 -= 1
+                        gsc_w30 -= s_can
+                    if same_sr:
+                        rsn_exp -= 1
+                        rsc_exp -= s_can
+                        if in_s30:
+                            rsn_w30 -= 1
+                            rsc_w30 -= s_can
+                    if same_sa:
+                        asn_exp -= 1
+                        asc_exp -= s_can
+                        if in_s30:
+                            asn_w30 -= 1
+                            asc_w30 -= s_can
+
+        out_rc_30.append(rn_w30)
+        out_ac_30.append(an_w30)
+        out_rs60_exp.append(
+            compute_smoothed_rate_scalar(
+                group_successes=rs60_exp,
+                group_trials=rn_exp,
+                window_global_successes=gs60_exp,
+                window_global_trials=gn_exp,
+                smoothing_weight=m_route,
+            )
+        )
+        out_rs60_30.append(
+            compute_smoothed_rate_scalar(
+                group_successes=rs60_w30,
+                group_trials=rn_w30,
+                window_global_successes=gs60_w30,
+                window_global_trials=gn_w30,
+                expanding_global_successes=gs60_exp,
+                expanding_global_trials=gn_exp,
+                smoothing_weight=m_route,
+            )
+        )
+        out_rd15_30.append(
+            compute_smoothed_rate_scalar(
+                group_successes=rd15_w30,
+                group_trials=rn_w30,
+                window_global_successes=gd15_w30,
+                window_global_trials=gn_w30,
+                expanding_global_successes=gd15_exp,
+                expanding_global_trials=gn_exp,
+                smoothing_weight=m_route,
+            )
+        )
+        out_rmean_30.append(
+            compute_smoothed_mean_scalar(
+                group_sum=rdel_w30,
+                group_count=rn_w30,
+                window_global_sum=gdel_w30,
+                window_global_count=gn_w30,
+                expanding_global_sum=gdel_exp,
+                expanding_global_count=gn_exp,
+                smoothing_weight=m_route,
+            )
+        )
+        out_as60_exp.append(
+            compute_smoothed_rate_scalar(
+                group_successes=as60_exp,
+                group_trials=an_exp,
+                window_global_successes=gs60_exp,
+                window_global_trials=gn_exp,
+                smoothing_weight=m_airline,
+            )
+        )
+        out_as60_30.append(
+            compute_smoothed_rate_scalar(
+                group_successes=as60_w30,
+                group_trials=an_w30,
+                window_global_successes=gs60_w30,
+                window_global_trials=gn_w30,
+                expanding_global_successes=gs60_exp,
+                expanding_global_trials=gn_exp,
+                smoothing_weight=m_airline,
+            )
+        )
+        out_as60_7.append(
+            compute_smoothed_rate_scalar(
+                group_successes=as60_w7,
+                group_trials=an_w7,
+                window_global_successes=gs60_w7,
+                window_global_trials=gn_w7,
+                expanding_global_successes=gs60_exp,
+                expanding_global_trials=gn_exp,
+                smoothing_weight=m_airline_7d,
+            )
+        )
+        out_rcan_exp.append(
+            compute_smoothed_rate_scalar(
+                group_successes=rsc_exp,
+                group_trials=rsn_exp,
+                window_global_successes=gsc_exp,
+                window_global_trials=gsn_exp,
+                smoothing_weight=m_route,
+            )
+        )
+        out_rcan_30.append(
+            compute_smoothed_rate_scalar(
+                group_successes=rsc_w30,
+                group_trials=rsn_w30,
+                window_global_successes=gsc_w30,
+                window_global_trials=gsn_w30,
+                expanding_global_successes=gsc_exp,
+                expanding_global_trials=gsn_exp,
+                smoothing_weight=m_route,
+            )
+        )
+        out_acan_exp.append(
+            compute_smoothed_rate_scalar(
+                group_successes=asc_exp,
+                group_trials=asn_exp,
+                window_global_successes=gsc_exp,
+                window_global_trials=gsn_exp,
+                smoothing_weight=m_airline,
+            )
+        )
+        out_acan_30.append(
+            compute_smoothed_rate_scalar(
+                group_successes=asc_w30,
+                group_trials=asn_w30,
+                window_global_successes=gsc_w30,
+                window_global_trials=gsn_w30,
+                expanding_global_successes=gsc_exp,
+                expanding_global_trials=gsn_exp,
+                smoothing_weight=m_airline,
+            )
+        )
+
+    return pl.DataFrame(
+        {
+            "flight_key": flight_keys,
+            "route_clean_count_30d": out_rc_30,
+            "airline_clean_count_30d": out_ac_30,
+            "route_sev60_rate_expanding": out_rs60_exp,
+            "route_sev60_rate_30d": out_rs60_30,
+            "route_del15_rate_30d": out_rd15_30,
+            "route_mean_arr_delay_30d": out_rmean_30,
+            "airline_sev60_rate_expanding": out_as60_exp,
+            "airline_sev60_rate_30d": out_as60_30,
+            "airline_sev60_rate_7d": out_as60_7,
+            "route_cancel_rate_expanding": out_rcan_exp,
+            "route_cancel_rate_30d": out_rcan_30,
+            "airline_cancel_rate_expanding": out_acan_exp,
+            "airline_cancel_rate_30d": out_acan_30,
+        },
+        schema=_EMPTY_HISTORICAL_RATE_SCHEMA,
+    )
+
+
 def query_historical_rates(
     targets: pl.DataFrame,
     index: HistoricalRateIndex,
@@ -523,6 +992,7 @@ def query_historical_rates(
     route_smoothing_weight: float = ROUTE_SMOOTHING_WEIGHT,
     airline_smoothing_weight: float = AIRLINE_SMOOTHING_WEIGHT,
     airline_7d_smoothing_weight: float = AIRLINE_7D_SMOOTHING_WEIGHT,
+    _execution_path: Literal["auto", "fast", "batch"] = "auto",
 ) -> pl.DataFrame:
     """Query causal historical delay and cancellation features against ``index``.
 
@@ -569,8 +1039,41 @@ def query_historical_rates(
     )
     cancel_total_offset = CAUSAL_CUTOFF_HORIZON + cancel_effective_lag
 
-    delay_offset_us = round(delay_total_offset.total_seconds() * 1_000_000)
-    cancel_offset_us = round(cancel_total_offset.total_seconds() * 1_000_000)
+    delay_offset_us = _timedelta_to_us(delay_total_offset)
+    cancel_offset_us = _timedelta_to_us(cancel_total_offset)
+
+    use_fast = _execution_path == "fast" or (
+        _execution_path == "auto" and targets.height <= _FAST_PATH_MAX_ROWS
+    )
+    if use_fast:
+        flight_keys = [str(v) for v in targets["flight_key"].cast(pl.String).to_list()]
+        airlines = [str(v).strip().upper() for v in targets["airline_icao"].to_list()]
+        origins = [
+            code_map.get(norm, norm)
+            for norm in (str(v).strip().upper() for v in targets["origin_icao"].to_list())
+        ]
+        dests = [
+            code_map.get(norm, norm)
+            for norm in (str(v).strip().upper() for v in targets["dest_icao"].to_list())
+        ]
+        route_keys = [f"{o}-{d}" for o, d in zip(origins, dests, strict=True)]
+        dep_us_list = [
+            int(v)
+            for v in targets["dep_sched_utc"].cast(pl.Datetime("us", "UTC")).to_physical().to_list()
+        ]
+        t_delay_us_list = [d - delay_offset_us for d in dep_us_list]
+        t_cancel_us_list = [d - cancel_offset_us for d in dep_us_list]
+        return _query_historical_rates_fast(
+            flight_keys,
+            airlines,
+            route_keys,
+            t_delay_us_list,
+            t_cancel_us_list,
+            index,
+            m_route=m_route,
+            m_airline=m_airline,
+            m_airline_7d=m_airline_7d,
+        )
 
     q = (
         _canonicalize_route_and_airline(

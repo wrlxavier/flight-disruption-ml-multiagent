@@ -464,4 +464,54 @@ Verified over all **`2,270,990`** clean `2023–2025` flights (`dep_sched_utc < 
   - `0` non-finite values (`NaN`/`±inf`), `0` causal timestamp violations, and **`max_diff = 0.000e+00`** between vectorized batch `join_asof` and the $O(\log N)$ `search_sorted` 1-row serving path across all `39` M1-06 features.
   - 1-row serving latency (with full schema & causal validation enabled): METAR **`0.91 ms` P50 / `1.07 ms` P95**, Network Cascade **`2.47 ms` P50 / `2.85 ms` P95**, combined **`3.39 ms` P50 / `3.80 ms` P95** (well inside the `< 25 ms` P95 Layer 1 serving SLO).
 
+---
+
+## 12. Versioned Feature Registry, Point-in-Time Engine & Anti-Leakage Suite (`M1-07`)
+
+The immutable causal feature catalog, single point-in-time entry function, matrix materializer, and anti-leakage test suite are implemented across:
+- [`src/flight_ml/domain/feature_registry.py`](../src/flight_ml/domain/feature_registry.py) — pure-Python stdlib (zero disk I/O) `FEATURE_REGISTRY_V1` (`version="v1.0.0"`, `schema_hash=0d245b732d42b889...`), exposing reusable `columns_for_step()`, `categorical_columns()`, `numeric_columns()`, and `treeshap_label()` helpers for `M1-08`, `M1-09`, `M1-11`, and `M2-01`.
+- [`config/feature_registry_v1.json`](../config/feature_registry_v1.json) — committed machine-readable registry snapshot verified against `FEATURE_REGISTRY_V1` with zero drift in CI.
+- [`src/flight_ml/infrastructure/features/point_in_time.py`](../src/flight_ml/infrastructure/features/point_in_time.py) — `PointInTimeFeatureIndex`, the single canonical entrypoint `build_point_in_time_features()` (shared by offline training/validation and online serving), `build_context_snapshot()` (wiring `TimestampedObservation`s end-to-end into `ContextSnapshot`), and `validate_feature_matrix()`.
+- [`src/flight_ml/infrastructure/features/materializer.py`](../src/flight_ml/infrastructure/features/materializer.py) & [`src/flight_ml/infrastructure/features/cli.py`](../src/flight_ml/infrastructure/features/cli.py) — dedicated lightweight CLI (`make features`, zero `lightgbm`/`numpy` imports).
+
+```bash
+make features
+# Verify committed config/feature_registry_v1.json has zero drift:
+uv run python -m flight_ml.infrastructure.features.cli verify-registry
+```
+
+### 12.1 Reconciliation of Registry `v1.0.0` (`77` Features) with the `55`-Feature Reference Set
+
+`docs/SCOPE.md` Section 3 records an aggregate **`55`-feature** v1 reference benchmark for Step 3 without enumerating per-family v1 subtotals or freezing v1 column names. In v2.2 (`v1.0.0`), the `77`-feature catalog (`+22` net candidate features vs. the aggregate `55`-feature v1 count) is documented transparently below without fabricating undocumented v1 subtotals; evidence-based feature pruning happens strictly on `2025` rolling-origin validation in `M1-09` (minting a new registry version such as `v1.1.0` if features are pruned):
+
+| Registry Group (`v1.0.0`) | Ablation Step | `v2.2` Count | Source(s) | Availability Regime | Structural Rationale vs. Aggregate `55`-Feature v1 Reference |
+| --- | --- | ---: | --- | --- | --- |
+| `step1_schedule_equipment` | Step 1 | `10` | ANAC VRA schedule | `published_schedule` | `4` canonicalized categoricals + block duration, BRT hour, sub-hour `sin`/`cos`, seat capacity (`<= 0 -> null`), codeshare |
+| `step1_route_airport` | Step 1 | `6` | OurAirports BR | `static_reference` / `published_schedule` | WGS-84 distance, block padding per 100 km, origin/dest elevations, SP/RJ metro hub flags |
+| `step1_calendar_holiday` | Step 1 | `9` | VRA schedule + `holidays` BR | `published_schedule` / `static_reference` | BRT weekday/weekend, leap-year `doy` `sin`/`cos`, holiday / eve / day-after / bridge day / nearest holiday distance |
+| `step1_historical_delay` | Step 1 | `9` | `vra_clean` history | `completed_operated_history` (`arr_act_utc <= cutoff_utc - history_lag`) | Empirical-Bayes route/airline rates + signed mean + stationary 30d counts replacing monotonically drifting expanding counts |
+| `step1_historical_cancellation` | Step 1 | `4` | `vra_scheduled` history | `resolved_scheduled_history_48h` (`max(dep_sched, arr_sched) <= cutoff_utc - max(history_lag, 48h)`) | Dual expanding & 30d cancellation rates protected by the mandatory 48-hour resolution buffer (`route_cancel_rate_30d` feeds `ContextSnapshot`) |
+| `step2_network_cascade` | Step 2 | `20` | Live actual movements (`dep_act_utc`, `arr_act_utc`) | `actual_departure_t_minus_2h` / `actual_arrival_t_minus_2h` | Five propagation channels (`orig_dep` 2h/4h, `orig_arr` 2h/4h, `airline_orig_arr` 3h, `dest_arr`/`dest_dep` 2h, `airline`/`system` 2h/3h) strictly on actual timestamps |
+| `step3_weather_metar` | Step 3 | `19` | IEM ASOS-METAR (origin + dest) | `metar_asof_t_minus_2h` (`valid_utc in [cutoff_utc - 2h, cutoff_utc]`) | Symmetric origin (`9`) & destination (`9`) weather with audited `'VV '` + 4-layer ceilings and WMO `TS`/precip regexes, plus composite `metar_missing` (`1`) |
+| **Total (`v1.0.0`)** | **Steps 1–3** | **`77`** | | | **`+22` net candidate superset over `55`-feature v1 aggregate (`SCOPE.md` lists aggregate count only)** |
+
+### 12.2 Holdout-Free `make features` Artifacts & `2023–2025` Dev Verification (`0` Holdout Rows)
+
+`make features` filters empirical temporal inputs (`vra_clean`, `vra_scheduled`, `metar_br`) strictly below `HOLDOUT_START_UTC` (`2026-01-01 00:00 BRT`, **`0` 2026 holdout rows accessed**), while intentionally preserving static/deterministic reference tables (`aerodromes_br.parquet`, `holidays_br.parquet`) in full so all `1,876` flights on `2025-12-31` BRT observe the statutory `2026-01-01` holiday (`is_holiday_eve_brt == 1`, `days_to_nearest_holiday_brt == 1`). Feature matrices contain strictly `flight_key` + the `77` registered features (zero target, outcome, or `_`-prefixed columns); targets (`y_sev60`, `y_sev45`, `y_del15` from `flight_ml.domain.targets`) and split metadata are persisted in a separate Parquet file:
+
+| Artifact (`data/processed/`, git-ignored) | Rows | Columns | Purpose | Content SHA-256 (prefix) |
+| --- | ---: | ---: | --- | --- |
+| `features_train_2023_2024.parquet` | `1,497,642` | `78` (`flight_key` + `77` features) | Dual-purged initial training matrix (`0` arrival leaks `>= 2025-01-01 BRT`) | `77528205c639c9d9...` |
+| `features_bridge_2024_purge.parquet` | `3,919` | `78` (`flight_key` + `77` features) | `2024-12-30..31` BRT bridge excluded from Fold 1, retained for Folds 2–12 | `24544d9f79a95655...` |
+| `features_val_2025.parquet` | `769,429` | `78` (`flight_key` + `77` features) | Full 2025 validation matrix across 12 expanding rolling-origin folds | `13ab35c4ba08936c...` |
+| `targets_dev_2023_2025.parquet` | `2,270,990` | `9` (keys, timestamps, `y_sev60`/`y_sev45`/`y_del15`, split) | Strictly separate labels & split metadata table | `9847acee6e911270...` |
+| `feature_matrix_manifest.json` | — | — | Lineage digest (`data/manifest.json`), registry hash, `holdout_rows_accessed: 0` | — |
+
+- **End-to-end 1-row serving latency & parity (`201` sampled `2023–2025` dev flights incl. real `dep_delay_min == -120` flight, `0` holdout rows):**
+  - Pre-indexed `PointInTimeFeatureIndex` startup build (`2.27M` flights + `2.11M` METAR): `8.02 s`.
+  - Per-component 1-row fast path: `schedule_calendar` **`0.37 ms` P50 / `0.45 ms` P95**, `historical_rates` **`1.62 ms` P50 / `1.89 ms` P95**, `network_cascade` **`2.45 ms` P50 / `2.84 ms` P95**, `weather_metar` **`0.92 ms` P50 / `1.08 ms` P95**.
+  - Unified **`build_point_in_time_features()`** (all `77` features + scalar fast-path validation): **`8.73 ms` P50 / `9.35 ms` P95** (1-row `DataFrame`) and **`8.90 ms` P50 / `9.61 ms` P95** (`ScheduledFlight`).
+  - End-to-end **`build_context_snapshot()`** (`ScheduledFlight -> ContextSnapshot` with `TimestampedObservation` causal verification): **`9.38 ms` P50 / `10.16 ms` P95** (`max_abs_diff = 2.274e-13 <= 1e-12` vs. offline batch).
+
+
 

@@ -1,4 +1,4 @@
-.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits lag-sensitivity lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -28,6 +28,9 @@ ingest-auxiliary: ## Ingest METAR, aerodromes, and holidays into data/interim/
 
 report-splits: ## Verify temporal splits, 48h purges, and report split counts
 	uv run python -m flight_ml.infrastructure.data.cli report-splits
+
+features: ## Build causal T-2 h feature matrices into data/processed/ (zero 2026 holdout rows)
+	uv run python -m flight_ml.infrastructure.features.cli build
 
 lag-sensitivity: ## Measure 2025 performance sensitivity to 27-day ANAC VRA publication lag
 	uv run python -m flight_ml.infrastructure.evaluation.cli lag-sensitivity --write-json
