@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import os
 import socket
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+# Disable MLflow 3 telemetry/hints and fail loudly on over-long params/tags in all tests.
+os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
+os.environ.setdefault("DO_NOT_TRACK", "true")
+os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+os.environ.setdefault("MLFLOW_TRUNCATE_LONG_VALUES", "false")
 
 from flight_ml.infrastructure.data.synthetic import (
     DEFAULT_SYNTHETIC_SEED,

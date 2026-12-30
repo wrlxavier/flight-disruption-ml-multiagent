@@ -1,8 +1,8 @@
-"""Dedicated CLI entrypoint for offline ML evaluation studies (``make lag-sensitivity``).
+"""Dedicated CLI entrypoint for offline ML evaluation studies and rolling-origin runs.
 
-Kept separate from :mod:`flight_ml.infrastructure.data.cli` so lightweight raw
-data acquisition, manifest verification, and sanitization commands never import
-``lightgbm`` or ``numpy``.
+Kept separate from :mod:`flight_ml.infrastructure.data.cli` and
+:mod:`flight_ml.infrastructure.features.cli` so lightweight raw data and feature
+materialization commands never import ``lightgbm``, ``numpy``, or ``mlflow``.
 """
 
 from __future__ import annotations
@@ -13,7 +13,29 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flight_ml.domain import DomainError
+from flight_ml.domain import DomainError, FeatureStep, TargetName
+from flight_ml.infrastructure.data.manifest import DEFAULT_MANIFEST_REL_PATH, DataManifestError
+from flight_ml.infrastructure.evaluation.ablation import (
+    DEFAULT_ABLATION_REPORT_REL_PATH,
+    DEFAULT_ABLATION_THREADS,
+    DEFAULT_LAST_TRAIN_RUN_FILENAME,
+    DEFAULT_SELECTION_EXPERIMENT_NAME,
+    DEFAULT_SELECTION_REPORT_FILENAME,
+    DEFAULT_STEP3_CONFIG_REL_PATH,
+    DEFAULT_STEP3_OOF_FILENAME,
+    load_step3_model_config,
+    run_ablation_ladder_and_targets,
+    run_step3_selection_study,
+    save_step3_model_config,
+)
+from flight_ml.infrastructure.evaluation.calibration import (
+    DEFAULT_CALIBRATED_OOF_FILENAME,
+    DEFAULT_CALIBRATION_CONFIG_REL_PATH,
+    DEFAULT_CALIBRATION_EXPERIMENT_NAME,
+    DEFAULT_CALIBRATION_REPORT_REL_PATH,
+    DEFAULT_LAST_CALIBRATION_RUN_FILENAME,
+    run_walk_forward_calibration_study,
+)
 from flight_ml.infrastructure.evaluation.lag_sensitivity import (
     DEFAULT_UNTUNED_LGBM_NUM_BOOST_ROUND,
     DEFAULT_UNTUNED_LGBM_SEED,
@@ -21,6 +43,35 @@ from flight_ml.infrastructure.evaluation.lag_sensitivity import (
     LAG_SENSITIVITY_REPORT_FILENAME,
     run_2025_lag_sensitivity_from_interim,
 )
+from flight_ml.infrastructure.evaluation.rolling_origin import (
+    DEFAULT_HARNESS_EXPERIMENT_NAME,
+    DEFAULT_ROLLING_ORIGIN_BOOST_ROUNDS,
+    DEFAULT_ROLLING_ORIGIN_SEED,
+    DEFAULT_ROLLING_ORIGIN_THREADS,
+    RollingOriginConfig,
+    run_rolling_origin_from_processed,
+)
+from flight_ml.infrastructure.mlops.mlflow_tracking import resolve_default_tracking_uri
+
+_STEP_CHOICES: dict[str, FeatureStep] = {
+    "step1": FeatureStep.STEP_1_SCHEDULE_HISTORY,
+    "step2": FeatureStep.STEP_2_NETWORK_CASCADE,
+    "step3": FeatureStep.STEP_3_WEATHER_METAR,
+}
+
+
+def _parse_key_value_tags(raw_tags: Sequence[str]) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for entry in raw_tags:
+        if "=" not in entry:
+            raise ValueError(f"Invalid --tag {entry!r}; expected KEY=VALUE format.")
+        key, value = entry.split("=", 1)
+        clean_key = key.strip()
+        clean_val = value.strip()
+        if not clean_key or not clean_val:
+            raise ValueError(f"Invalid --tag {entry!r}; key and value must be non-empty.")
+        parsed[clean_key] = clean_val
+    return parsed
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -82,6 +133,351 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="as_json",
         help="Emit the lag-sensitivity report as formatted JSON instead of human-readable text.",
     )
+
+    ro_parser = subparsers.add_parser(
+        "rolling-origin",
+        help=(
+            "Run deterministic 12-fold 2025 CPU LightGBM rolling-origin validation "
+            "over data/processed/ (zero 2026 rows) and log to MLflow 3 SQLite."
+        ),
+    )
+    ro_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Directory containing processed feature Parquet matrices "
+        "(default: <repo-root>/data/processed).",
+    )
+    ro_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    ro_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help=(
+            "MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI from env/.env "
+            "or sqlite:///mlflow.db)."
+        ),
+    )
+    ro_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory (default: <db-dir>/mlartifacts).",
+    )
+    ro_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_HARNESS_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_HARNESS_EXPERIMENT_NAME}).",
+    )
+    ro_parser.add_argument(
+        "--run-name",
+        type=str,
+        default=None,
+        help="Optional explicit MLflow run name.",
+    )
+    ro_parser.add_argument(
+        "--step",
+        choices=tuple(_STEP_CHOICES.keys()),
+        default="step3",
+        help="Feature step from FEATURE_REGISTRY_V1 (default: step3).",
+    )
+    ro_parser.add_argument(
+        "--target",
+        choices=tuple(t.value for t in TargetName),
+        default=TargetName.Y_SEV60.value,
+        help=f"Binary arrival-delay target (default: {TargetName.Y_SEV60.value}).",
+    )
+    ro_parser.add_argument(
+        "--num-boost-round",
+        type=int,
+        default=DEFAULT_ROLLING_ORIGIN_BOOST_ROUNDS,
+        help=f"Fixed LightGBM boosting rounds (default: {DEFAULT_ROLLING_ORIGIN_BOOST_ROUNDS}).",
+    )
+    ro_parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=DEFAULT_ROLLING_ORIGIN_THREADS,
+        help=f"Fixed positive CPU thread count (default: {DEFAULT_ROLLING_ORIGIN_THREADS}).",
+    )
+    ro_parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_ROLLING_ORIGIN_SEED,
+        help=f"Fixed RNG seed (default: {DEFAULT_ROLLING_ORIGIN_SEED}).",
+    )
+    ro_parser.add_argument(
+        "--tag",
+        action="append",
+        default=[],
+        help="Additional MLflow run tag in KEY=VALUE format (repeatable).",
+    )
+    ro_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Run validation without writing to MLflow (diagnostics only).",
+    )
+    ro_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the run summary as formatted JSON instead of human-readable text.",
+    )
+
+    train_parser = subparsers.add_parser(
+        "train",
+        help=(
+            "Re-run the canonical 2025 ablation ladder (Steps 0-3, persisting both "
+            "step1_checkout_lag27d and step1_live_lag0d) and target comparison "
+            "(y_del15/y_sev45/y_sev60) into MLflow 3 SQLite."
+        ),
+    )
+    train_parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen Step 3 model config JSON "
+            f"(default: <repo-root>/{DEFAULT_STEP3_CONFIG_REL_PATH})."
+        ),
+    )
+    train_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed feature matrices dir (default: <repo-root>/data/processed).",
+    )
+    train_parser.add_argument(
+        "--interim-dir",
+        type=Path,
+        default=None,
+        help="Interim Parquet dir for 27d-lagged Step 1 (default: <repo-root>/data/interim).",
+    )
+    train_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    train_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    train_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    train_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist deterministic aggregated ablation governance JSON "
+            f"(default: <repo-root>/{DEFAULT_ABLATION_REPORT_REL_PATH})."
+        ),
+    )
+    train_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing the deterministic aggregated ablation report JSON.",
+    )
+    train_parser.add_argument(
+        "--skip-targets",
+        action="store_true",
+        help="Run Steps 0-3 on y_sev60 only, skipping comparative y_del15/y_sev45 runs.",
+    )
+    train_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Run ladder without writing to MLflow (diagnostics only).",
+    )
+    train_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the deterministic ablation report JSON to stdout.",
+    )
+
+    sel_parser = subparsers.add_parser(
+        "select-step3",
+        help=(
+            "Run the lean pre-registered 2025 Step 3 hyperparameter (H0..H6) and "
+            "feature-subset (F0..F3) selection study on 2025 rolling-origin folds."
+        ),
+    )
+    sel_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed feature matrices dir (default: <repo-root>/data/processed).",
+    )
+    sel_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    sel_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    sel_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    sel_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_SELECTION_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_SELECTION_EXPERIMENT_NAME}).",
+    )
+    sel_parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=DEFAULT_ABLATION_THREADS,
+        help=f"Fixed positive CPU thread count (default: {DEFAULT_ABLATION_THREADS}).",
+    )
+    sel_parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_ROLLING_ORIGIN_SEED,
+        help=f"Fixed RNG seed (default: {DEFAULT_ROLLING_ORIGIN_SEED}).",
+    )
+    sel_parser.add_argument(
+        "--output-json",
+        type=Path,
+        default=None,
+        help=(
+            "Output path for full selection study JSON "
+            f"(default: <processed-dir>/{DEFAULT_SELECTION_REPORT_FILENAME})."
+        ),
+    )
+    sel_parser.add_argument(
+        "--write-config",
+        type=Path,
+        default=None,
+        help="Optional path to write the recommended Step3ModelConfig JSON.",
+    )
+    sel_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Run selection study without writing to MLflow.",
+    )
+    sel_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the selection study summary as formatted JSON.",
+    )
+
+    cal_parser = subparsers.add_parser(
+        "calibrate",
+        help=(
+            "Run strictly forward-in-time 2025 expanding monthly walk-forward "
+            "probability calibration (Raw vs. Platt vs. Isotonic via FrozenEstimator) "
+            "and apply the pre-registered Section 3.2 selection rule."
+        ),
+    )
+    cal_parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen Step 3 model config JSON "
+            f"(default: <repo-root>/{DEFAULT_STEP3_CONFIG_REL_PATH})."
+        ),
+    )
+    cal_parser.add_argument(
+        "--oof-parquet",
+        type=Path,
+        default=None,
+        help=(
+            "2025 Step 3 OOF predictions Parquet "
+            f"(default: <repo-root>/data/processed/{DEFAULT_STEP3_OOF_FILENAME})."
+        ),
+    )
+    cal_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed artifacts dir (default: <repo-root>/data/processed).",
+    )
+    cal_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    cal_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    cal_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    cal_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_CALIBRATION_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_CALIBRATION_EXPERIMENT_NAME}).",
+    )
+    cal_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist deterministic aggregated calibration report JSON "
+            f"(default: <repo-root>/{DEFAULT_CALIBRATION_REPORT_REL_PATH})."
+        ),
+    )
+    cal_parser.add_argument(
+        "--output-config",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist frozen calibration selection config JSON "
+            f"(default: <repo-root>/{DEFAULT_CALIBRATION_CONFIG_REL_PATH})."
+        ),
+    )
+    cal_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing deterministic calibration report JSON.",
+    )
+    cal_parser.add_argument(
+        "--no-write-config",
+        action="store_true",
+        help="Skip writing frozen calibration config JSON.",
+    )
+    cal_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Run calibration study without writing to MLflow (diagnostics only).",
+    )
+    cal_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the deterministic calibration report JSON to stdout.",
+    )
     return parser
 
 
@@ -116,7 +512,237 @@ def main(argv: Sequence[str] | None = None) -> int:
                         f"{interim_dir / LAG_SENSITIVITY_REPORT_FILENAME}"
                     )
             return 0
-    except (DomainError, FileNotFoundError, ValueError) as exc:
+
+        if args.command == "rolling-origin":
+            processed_dir = (
+                args.processed_dir.resolve()
+                if args.processed_dir is not None
+                else repo_root / "data" / "processed"
+            )
+            manifest_path = (
+                args.manifest.resolve()
+                if args.manifest is not None
+                else repo_root / DEFAULT_MANIFEST_REL_PATH
+            )
+            tracking_uri: str | None = None
+            if not args.no_mlflow:
+                tracking_uri = (
+                    str(args.tracking_uri)
+                    if args.tracking_uri is not None
+                    else resolve_default_tracking_uri(repo_root=repo_root)
+                )
+            extra_tags = _parse_key_value_tags(args.tag)
+
+            config = RollingOriginConfig(
+                target_column=TargetName(args.target),
+                step=_STEP_CHOICES[args.step],
+                seed=int(args.seed),
+                num_threads=int(args.num_threads),
+                num_boost_round=int(args.num_boost_round),
+                experiment_name=str(args.experiment),
+                run_name=args.run_name,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                manifest_path=manifest_path,
+                extra_tags=extra_tags,
+            )
+            result = run_rolling_origin_from_processed(
+                processed_dir,
+                config=config,
+                repo_root=repo_root,
+            )
+            if args.as_json:
+                print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(result.format_text())
+            return 0
+
+        if args.command == "train":
+            config_path = (
+                args.config.resolve()
+                if args.config is not None
+                else repo_root / DEFAULT_STEP3_CONFIG_REL_PATH
+            )
+            processed_dir = (
+                args.processed_dir.resolve()
+                if args.processed_dir is not None
+                else repo_root / "data" / "processed"
+            )
+            interim_dir = (
+                args.interim_dir.resolve()
+                if args.interim_dir is not None
+                else repo_root / "data" / "interim"
+            )
+            manifest_path = (
+                args.manifest.resolve()
+                if args.manifest is not None
+                else repo_root / DEFAULT_MANIFEST_REL_PATH
+            )
+            tracking_uri = None
+            if not args.no_mlflow:
+                tracking_uri = (
+                    str(args.tracking_uri)
+                    if args.tracking_uri is not None
+                    else resolve_default_tracking_uri(repo_root=repo_root)
+                )
+            output_report_path: Path | None = None
+            if not args.no_write_report:
+                output_report_path = (
+                    args.output_report.resolve()
+                    if args.output_report is not None
+                    else repo_root / DEFAULT_ABLATION_REPORT_REL_PATH
+                )
+
+            model_cfg = load_step3_model_config(config_path)
+            ladder_report = run_ablation_ladder_and_targets(
+                model_config=model_cfg,
+                processed_dir=processed_dir,
+                interim_dir=interim_dir,
+                repo_root=repo_root,
+                manifest_path=manifest_path,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                include_targets=not bool(args.skip_targets),
+                output_report_path=output_report_path,
+                output_runtime_path=processed_dir / DEFAULT_LAST_TRAIN_RUN_FILENAME,
+                output_oof_path=processed_dir / DEFAULT_STEP3_OOF_FILENAME,
+            )
+            if args.as_json:
+                print(json.dumps(ladder_report.to_deterministic_dict(), indent=2, sort_keys=True))
+            else:
+                print(ladder_report.format_text())
+                if output_report_path is not None:
+                    print(f"\nDeterministic ablation report: {output_report_path}")
+                print(
+                    f"Step 3 2025 OOF predictions:   {processed_dir / DEFAULT_STEP3_OOF_FILENAME}"
+                )
+            return 0
+
+        if args.command == "select-step3":
+            processed_dir = (
+                args.processed_dir.resolve()
+                if args.processed_dir is not None
+                else repo_root / "data" / "processed"
+            )
+            manifest_path = (
+                args.manifest.resolve()
+                if args.manifest is not None
+                else repo_root / DEFAULT_MANIFEST_REL_PATH
+            )
+            tracking_uri = None
+            if not args.no_mlflow:
+                tracking_uri = (
+                    str(args.tracking_uri)
+                    if args.tracking_uri is not None
+                    else resolve_default_tracking_uri(repo_root=repo_root)
+                )
+            output_json = (
+                args.output_json.resolve()
+                if args.output_json is not None
+                else processed_dir / DEFAULT_SELECTION_REPORT_FILENAME
+            )
+            selection_report = run_step3_selection_study(
+                processed_dir=processed_dir,
+                repo_root=repo_root,
+                manifest_path=manifest_path,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                experiment_name=str(args.experiment),
+                seed=int(args.seed),
+                num_threads=int(args.num_threads),
+                output_json_path=output_json,
+            )
+            if args.write_config is not None:
+                save_step3_model_config(
+                    selection_report.recommended_config,
+                    args.write_config.resolve(),
+                )
+            if args.as_json:
+                print(json.dumps(selection_report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(selection_report.format_text())
+                print(f"\nSelection report JSON: {output_json}")
+            return 0
+
+        if args.command == "calibrate":
+            config_path = (
+                args.config.resolve()
+                if args.config is not None
+                else repo_root / DEFAULT_STEP3_CONFIG_REL_PATH
+            )
+            processed_dir = (
+                args.processed_dir.resolve()
+                if args.processed_dir is not None
+                else repo_root / "data" / "processed"
+            )
+            oof_path = (
+                args.oof_parquet.resolve()
+                if args.oof_parquet is not None
+                else processed_dir / DEFAULT_STEP3_OOF_FILENAME
+            )
+            manifest_path = (
+                args.manifest.resolve()
+                if args.manifest is not None
+                else repo_root / DEFAULT_MANIFEST_REL_PATH
+            )
+            tracking_uri = None
+            if not args.no_mlflow:
+                tracking_uri = (
+                    str(args.tracking_uri)
+                    if args.tracking_uri is not None
+                    else resolve_default_tracking_uri(repo_root=repo_root)
+                )
+            output_report_path = None
+            if not args.no_write_report:
+                output_report_path = (
+                    args.output_report.resolve()
+                    if args.output_report is not None
+                    else repo_root / DEFAULT_CALIBRATION_REPORT_REL_PATH
+                )
+            output_config_path = None
+            if not args.no_write_config:
+                output_config_path = (
+                    args.output_config.resolve()
+                    if args.output_config is not None
+                    else repo_root / DEFAULT_CALIBRATION_CONFIG_REL_PATH
+                )
+
+            model_cfg = load_step3_model_config(config_path)
+            cal_report = run_walk_forward_calibration_study(
+                oof_path,
+                model_config=model_cfg,
+                repo_root=repo_root,
+                manifest_path=manifest_path,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                experiment_name=str(args.experiment),
+                output_report_path=output_report_path,
+                output_config_path=output_config_path,
+                output_calibrated_oof_path=processed_dir / DEFAULT_CALIBRATED_OOF_FILENAME,
+                output_runtime_path=processed_dir / DEFAULT_LAST_CALIBRATION_RUN_FILENAME,
+            )
+            if args.as_json:
+                print(json.dumps(cal_report.to_deterministic_dict(), indent=2, sort_keys=True))
+            else:
+                print(cal_report.format_text())
+                if output_report_path is not None:
+                    print(f"\nDeterministic calibration report: {output_report_path}")
+                if output_config_path is not None:
+                    print(f"Frozen calibration config:        {output_config_path}")
+                print(
+                    f"Forward-calibrated 2025 OOF:      "
+                    f"{processed_dir / DEFAULT_CALIBRATED_OOF_FILENAME}"
+                )
+            return 0
+    except (DataManifestError, DomainError, FileNotFoundError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
