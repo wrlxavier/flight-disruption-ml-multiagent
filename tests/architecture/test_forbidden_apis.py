@@ -7,6 +7,7 @@ Forbidden APIs checked across ``src/`` and ``scripts/``:
 - ``run_uuid`` (removed in MLflow 3; use ``run_id``)
 - ``cv="prefit"`` / ``cv='prefit'`` (use ``FrozenEstimator``)
 - ``langchain_mcp_adapters`` (use ``langchain.mcp.MCPAdapter``)
+- ``shap`` (use native LightGBM ``pred_contrib=True``; zero external SHAP library in serving)
 """
 
 from __future__ import annotations
@@ -75,6 +76,18 @@ def scan_source_for_forbidden_apis(source: str, file_path: Path) -> list[Forbidd
                             detail=f"Forbidden import '{name}'",
                         )
                     )
+                if name == "shap" or name.startswith("shap."):
+                    violations.append(
+                        ForbiddenApiViolation(
+                            file_path=file_path,
+                            lineno=node.lineno,
+                            rule="forbidden-external-shap",
+                            detail=(
+                                f"Forbidden external SHAP import '{name}' "
+                                "(use LightGBM pred_contrib=True)"
+                            ),
+                        )
+                    )
 
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
@@ -101,6 +114,19 @@ def scan_source_for_forbidden_apis(source: str, file_path: Path) -> list[Forbidd
                         lineno=node.lineno,
                         rule="forbidden-langchain-mcp-adapters",
                         detail=f"Forbidden import from '{module}'",
+                    )
+                )
+
+            if module == "shap" or module.startswith("shap."):
+                violations.append(
+                    ForbiddenApiViolation(
+                        file_path=file_path,
+                        lineno=node.lineno,
+                        rule="forbidden-external-shap",
+                        detail=(
+                            f"Forbidden external SHAP import from '{module}' "
+                            "(use LightGBM pred_contrib=True)"
+                        ),
                     )
                 )
 
@@ -310,6 +336,14 @@ def test_repository_uses_no_forbidden_apis() -> None:
         (
             "from langchain_mcp_adapters.client import MultiServerMCPClient\n",
             "forbidden-langchain-mcp-adapters",
+        ),
+        (
+            "import shap\n",
+            "forbidden-external-shap",
+        ),
+        (
+            "from shap import TreeExplainer\n",
+            "forbidden-external-shap",
         ),
     ],
 )

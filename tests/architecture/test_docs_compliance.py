@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCOPE_PATH = REPO_ROOT / "docs" / "SCOPE.md"
 NOTICE_PATH = REPO_ROOT / "NOTICE.md"
 MILESTONES_PATH = REPO_ROOT / "MILESTONES.md"
+EVALUATION_PATH = REPO_ROOT / "docs" / "EVALUATION.md"
+PERFORMANCE_PATH = REPO_ROOT / "docs" / "PERFORMANCE.md"
+TREESHAP_BENCHMARK_REPORT_PATH = REPO_ROOT / "docs" / "reports" / "treeshap_benchmark_m1_11.json"
 
 
 @pytest.mark.architecture
@@ -72,3 +76,42 @@ def test_milestones_tracker_contains_status_table_exit_criteria_and_miss_rule() 
     assert "closing a milestone with a documented miss" in lower
     assert "zero-tolerance" in lower
     assert "what if this system were operating today" in lower
+
+
+@pytest.mark.architecture
+def test_treeshap_interpretability_disclosures_and_benchmark_report_committed() -> None:
+    assert EVALUATION_PATH.exists(), "docs/EVALUATION.md must be committed."
+    assert PERFORMANCE_PATH.exists(), "docs/PERFORMANCE.md must be committed."
+    assert TREESHAP_BENCHMARK_REPORT_PATH.exists(), (
+        "docs/reports/treeshap_benchmark_m1_11.json must be committed."
+    )
+
+    for doc_path in (EVALUATION_PATH, PERFORMANCE_PATH):
+        lower = doc_path.read_text(encoding="utf-8").lower()
+        assert "pred_contrib=true" in lower, f"{doc_path.name} must document pred_contrib=True"
+        assert "uncalibrated log-odds" in lower, (
+            f"{doc_path.name} must state contributions explain uncalibrated log-odds"
+        )
+        assert "calibrated probability" in lower, (
+            f"{doc_path.name} must contrast contributions against calibrated probability"
+        )
+        assert "associations" in lower, f"{doc_path.name} must state contributions are associations"
+        assert "not physical causes" in lower or "not causes" in lower, (
+            f"{doc_path.name} must state contributions are not causes"
+        )
+
+    perf_lower = PERFORMANCE_PATH.read_text(encoding="utf-8").lower()
+    assert "4.60" in perf_lower
+    assert "0.06" in perf_lower
+    assert "num_threads = 1" in perf_lower or "1 cpu thread" in perf_lower
+
+    report = json.loads(TREESHAP_BENCHMARK_REPORT_PATH.read_text(encoding="utf-8"))
+    assert report["holdout_rows_accessed"] == 0
+    assert report["num_threads"] == 1
+    assert report["additivity"]["passed"] is True
+    assert report["interpretability_semantics"]["uses_external_shap_library"] is False
+    assert report["interpretability_semantics"]["scale"] == "uncalibrated_log_odds"
+    assert report["hardware"]["cpu_model"]
+    assert report["latencies"]["booster_with_contrib"]["p95_ms"] < 25.0
+    assert report["latencies"]["serving_with_contrib"]["p95_ms"] < 25.0
+    assert report["slo_passed"] is True

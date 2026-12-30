@@ -226,6 +226,36 @@ class CategoricalVocabEncoder:
                 )
         return matrix
 
+    def transform_row(self, row: Mapping[str, Any]) -> npt.NDArray[np.float64]:
+        """Encode a single raw feature mapping into a contiguous ``(1, F)`` ``float64`` matrix.
+
+        Avoids per-request Polars DataFrame construction in single-flight serving
+        while maintaining bit-identical encoding with :meth:`transform`.
+        """
+        n_features = len(self.feature_columns)
+        matrix = np.empty((1, n_features), dtype=np.float64)
+        nan_val = float("nan")
+        vocabs = self.vocabularies
+
+        for col_idx, col_name in enumerate(self.feature_columns):
+            if col_name not in row:
+                raise KeyError(
+                    f"Missing required feature {col_name!r} in single-row feature mapping."
+                )
+            raw_val = row[col_name]
+            vocab = vocabs.get(col_name)
+            if vocab is not None:
+                if raw_val is None:
+                    matrix[0, col_idx] = nan_val
+                else:
+                    code = vocab.get(str(raw_val))
+                    matrix[0, col_idx] = float(code) if code is not None else nan_val
+            elif raw_val is None:
+                matrix[0, col_idx] = nan_val
+            else:
+                matrix[0, col_idx] = float(raw_val)
+        return matrix
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a deterministic JSON-compatible dictionary."""
         return {

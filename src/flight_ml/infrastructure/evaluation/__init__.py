@@ -147,6 +147,23 @@ if TYPE_CHECKING:
         run_rolling_origin_validation,
         validate_development_frames,
     )
+    from flight_ml.infrastructure.evaluation.treeshap_benchmark import (
+        DEFAULT_BENCHMARK_REPORT_REL_PATH,
+        DEFAULT_BENCHMARK_SAMPLES,
+        DEFAULT_BENCHMARK_SEED,
+        DEFAULT_BENCHMARK_THREADS,
+        DEFAULT_BENCHMARK_WARMUP,
+        SCOPE_REFERENCE_WITH_CONTRIB_P95_MS,
+        SCOPE_REFERENCE_WITHOUT_CONTRIB_P95_MS,
+        TREESHAP_P95_SLO_MS,
+        HardwareProfile,
+        LatencySummary,
+        TreeShapBenchmarkReport,
+        collect_hardware_profile,
+        run_treeshap_benchmark_on_booster,
+        run_treeshap_latency_benchmark_from_processed,
+        summarize_latencies_ms,
+    )
 
 _LAZY_EXPORTS: dict[str, str] = {
     # ablation
@@ -253,6 +270,26 @@ _LAZY_EXPORTS: dict[str, str] = {
     "run_rolling_origin_on_dataset": "flight_ml.infrastructure.evaluation.rolling_origin",
     "run_rolling_origin_validation": "flight_ml.infrastructure.evaluation.rolling_origin",
     "validate_development_frames": "flight_ml.infrastructure.evaluation.rolling_origin",
+    # treeshap_benchmark
+    "DEFAULT_BENCHMARK_REPORT_REL_PATH": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "DEFAULT_BENCHMARK_SAMPLES": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "DEFAULT_BENCHMARK_SEED": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "DEFAULT_BENCHMARK_THREADS": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "DEFAULT_BENCHMARK_WARMUP": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "SCOPE_REFERENCE_WITH_CONTRIB_P95_MS": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "SCOPE_REFERENCE_WITHOUT_CONTRIB_P95_MS": (
+        "flight_ml.infrastructure.evaluation.treeshap_benchmark"
+    ),
+    "TREESHAP_P95_SLO_MS": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "HardwareProfile": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "LatencySummary": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "TreeShapBenchmarkReport": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "collect_hardware_profile": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "run_treeshap_benchmark_on_booster": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
+    "run_treeshap_latency_benchmark_from_processed": (
+        "flight_ml.infrastructure.evaluation.treeshap_benchmark"
+    ),
+    "summarize_latencies_ms": "flight_ml.infrastructure.evaluation.treeshap_benchmark",
 }
 
 
@@ -274,6 +311,11 @@ __all__ = [
     "DEFAULT_ABLATION_EXPERIMENT_NAME",
     "DEFAULT_ABLATION_REPORT_REL_PATH",
     "DEFAULT_ABLATION_THREADS",
+    "DEFAULT_BENCHMARK_REPORT_REL_PATH",
+    "DEFAULT_BENCHMARK_SAMPLES",
+    "DEFAULT_BENCHMARK_SEED",
+    "DEFAULT_BENCHMARK_THREADS",
+    "DEFAULT_BENCHMARK_WARMUP",
     "DEFAULT_CALIBRATED_OOF_FILENAME",
     "DEFAULT_CALIBRATION_CONFIG_REL_PATH",
     "DEFAULT_CALIBRATION_EXPERIMENT_NAME",
@@ -303,6 +345,8 @@ __all__ = [
     "OOF_SIGMOID_CONSISTENCY_TOL",
     "PRIMARY_BSS_REFERENCE",
     "PRIMARY_ECE_STRATEGY",
+    "SCOPE_REFERENCE_WITHOUT_CONTRIB_P95_MS",
+    "SCOPE_REFERENCE_WITH_CONTRIB_P95_MS",
     "SCOPE_STEP1_REFERENCE",
     "SCOPE_STEP3_REFERENCE",
     "SKLEARN_PARITY_TOLERANCE",
@@ -313,6 +357,7 @@ __all__ = [
     "STEP2_RUNG_ID",
     "STEP3_HYPERPARAM_CANDIDATES",
     "STEP3_RUNG_ID",
+    "TREESHAP_P95_SLO_MS",
     "AblationLadderReport",
     "AblationRungResult",
     "CalibrationBin",
@@ -327,9 +372,11 @@ __all__ = [
     "EceStrategy",
     "EvaluationMetricBundle",
     "FoldMetricSummary",
+    "HardwareProfile",
     "HyperparamCandidateSpec",
     "LagDeltaSummary",
     "LagSensitivityStudyReport",
+    "LatencySummary",
     "LoadedProcessedTables",
     "MonotonicityAndBoundsCheck",
     "OutOfFoldPredictions",
@@ -345,12 +392,14 @@ __all__ = [
     "TailDiscretizationDiagnostics",
     "TargetBenchmarkEntry",
     "TargetEmpiricalProfile",
+    "TreeShapBenchmarkReport",
     "WalkForwardCalibrationFoldRecord",
     "WalkForwardCalibrationReport",
     "brier_score",
     "brier_skill_score",
     "build_feature_subset_candidates",
     "build_step1_lagged_development_dataset",
+    "collect_hardware_profile",
     "compute_calibration_curve",
     "compute_calibration_fold_dispersion",
     "compute_fold_dispersion",
@@ -381,6 +430,8 @@ __all__ = [
     "run_rolling_origin_validation",
     "run_step0_baseline_rolling_origin",
     "run_step3_selection_study",
+    "run_treeshap_benchmark_on_booster",
+    "run_treeshap_latency_benchmark_from_processed",
     "run_walk_forward_calibration_from_processed",
     "run_walk_forward_calibration_study",
     "save_calibration_config",
@@ -389,5 +440,6 @@ __all__ = [
     "select_best_hyperparam_candidate",
     "select_calibration_method",
     "stable_sigmoid",
+    "summarize_latencies_ms",
     "validate_development_frames",
 ]

@@ -34,6 +34,7 @@ from flight_ml.infrastructure.evaluation.calibration import (
     DEFAULT_CALIBRATION_EXPERIMENT_NAME,
     DEFAULT_CALIBRATION_REPORT_REL_PATH,
     DEFAULT_LAST_CALIBRATION_RUN_FILENAME,
+    load_calibration_config,
     run_walk_forward_calibration_study,
 )
 from flight_ml.infrastructure.evaluation.lag_sensitivity import (
@@ -50,6 +51,14 @@ from flight_ml.infrastructure.evaluation.rolling_origin import (
     DEFAULT_ROLLING_ORIGIN_THREADS,
     RollingOriginConfig,
     run_rolling_origin_from_processed,
+)
+from flight_ml.infrastructure.evaluation.treeshap_benchmark import (
+    DEFAULT_BENCHMARK_REPORT_REL_PATH,
+    DEFAULT_BENCHMARK_SAMPLES,
+    DEFAULT_BENCHMARK_SEED,
+    DEFAULT_BENCHMARK_THREADS,
+    DEFAULT_BENCHMARK_WARMUP,
+    run_treeshap_latency_benchmark_from_processed,
 )
 from flight_ml.infrastructure.mlops.mlflow_tracking import resolve_default_tracking_uri
 
@@ -478,6 +487,91 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="as_json",
         help="Emit the deterministic calibration report JSON to stdout.",
     )
+
+    bench_parser = subparsers.add_parser(
+        "benchmark-treeshap",
+        help=(
+            "Run the 1-thread CPU LightGBM TreeSHAP latency and additivity benchmark "
+            "(with vs. without pred_contrib=True; zero 2026 holdout rows)."
+        ),
+    )
+    bench_parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen Step 3 model config JSON "
+            f"(default: <repo-root>/{DEFAULT_STEP3_CONFIG_REL_PATH})."
+        ),
+    )
+    bench_parser.add_argument(
+        "--calibration-config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen calibration config JSON "
+            f"(default: <repo-root>/{DEFAULT_CALIBRATION_CONFIG_REL_PATH})."
+        ),
+    )
+    bench_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed feature matrices dir (default: <repo-root>/data/processed).",
+    )
+    bench_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    bench_parser.add_argument(
+        "--samples",
+        type=int,
+        default=DEFAULT_BENCHMARK_SAMPLES,
+        help=(
+            "Number of 2025 single-flight inferences to time "
+            f"(default: {DEFAULT_BENCHMARK_SAMPLES})."
+        ),
+    )
+    bench_parser.add_argument(
+        "--warmup",
+        type=int,
+        default=DEFAULT_BENCHMARK_WARMUP,
+        help=f"Number of warmup iterations before timing (default: {DEFAULT_BENCHMARK_WARMUP}).",
+    )
+    bench_parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=DEFAULT_BENCHMARK_THREADS,
+        help=f"CPU threads for inference timing (default: {DEFAULT_BENCHMARK_THREADS}).",
+    )
+    bench_parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_BENCHMARK_SEED,
+        help=f"Deterministic flight-sampling seed (default: {DEFAULT_BENCHMARK_SEED}).",
+    )
+    bench_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to write aggregated benchmark report JSON "
+            f"(default: <repo-root>/{DEFAULT_BENCHMARK_REPORT_REL_PATH})."
+        ),
+    )
+    bench_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing the aggregated benchmark report JSON.",
+    )
+    bench_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the benchmark report JSON to stdout.",
+    )
     return parser
 
 
@@ -742,6 +836,57 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"{processed_dir / DEFAULT_CALIBRATED_OOF_FILENAME}"
                 )
             return 0
+
+        if args.command == "benchmark-treeshap":
+            config_path = (
+                args.config.resolve()
+                if args.config is not None
+                else repo_root / DEFAULT_STEP3_CONFIG_REL_PATH
+            )
+            cal_config_path = (
+                args.calibration_config.resolve()
+                if args.calibration_config is not None
+                else repo_root / DEFAULT_CALIBRATION_CONFIG_REL_PATH
+            )
+            processed_dir = (
+                args.processed_dir.resolve()
+                if args.processed_dir is not None
+                else repo_root / "data" / "processed"
+            )
+            manifest_path = (
+                args.manifest.resolve()
+                if args.manifest is not None
+                else repo_root / DEFAULT_MANIFEST_REL_PATH
+            )
+            output_report_path = None
+            if not args.no_write_report:
+                output_report_path = (
+                    args.output_report.resolve()
+                    if args.output_report is not None
+                    else repo_root / DEFAULT_BENCHMARK_REPORT_REL_PATH
+                )
+
+            model_cfg = load_step3_model_config(config_path)
+            cal_cfg = load_calibration_config(cal_config_path)
+            bench_report = run_treeshap_latency_benchmark_from_processed(
+                processed_dir,
+                model_config=model_cfg,
+                calibration_config=cal_cfg,
+                repo_root=repo_root,
+                manifest_path=manifest_path,
+                n_samples=int(args.samples),
+                warmup_runs=int(args.warmup),
+                sample_seed=int(args.seed),
+                num_threads=int(args.num_threads),
+                output_report_path=output_report_path,
+            )
+            if args.as_json:
+                print(json.dumps(bench_report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(bench_report.format_text())
+                if output_report_path is not None:
+                    print(f"\nAggregated benchmark report: {output_report_path}")
+            return 0 if bench_report.slo_passed else 1
     except (DataManifestError, DomainError, FileNotFoundError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

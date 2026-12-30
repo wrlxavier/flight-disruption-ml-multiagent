@@ -1,4 +1,4 @@
-.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin train calibrate lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin train calibrate benchmark-treeshap lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -43,6 +43,9 @@ train: ## Re-run the 2025 ablation ladder (Steps 0-3) and target comparison into
 
 calibrate: ## Run 2025 walk-forward probability calibration (Raw vs. Platt vs. Isotonic) into MLflow 3 SQLite
 	uv run python -m flight_ml.infrastructure.evaluation.cli calibrate
+
+benchmark-treeshap: ## Run 1-thread CPU TreeSHAP latency & additivity benchmark (0 holdout rows)
+	uv run python -m flight_ml.infrastructure.evaluation.cli benchmark-treeshap
 
 lint: ## Run Ruff linter
 	uv run ruff check src tests
