@@ -415,3 +415,103 @@ Evaluated strictly over `2023–2025` development data (`2,270,990` clean rows, 
 
 - **Empirical interpretation:** Short-horizon `30d`/`7d` rolling route and airline rates carry strong recent-regime signal under a live operational feed (`Step 1 Regime A`: `ROC-AUC = 0.6777`, `Precision@5% = 8.22%`, `BSS = +0.0146`). Honoring the 27-day ANAC VRA publication lag blinds those rolling windows to the most recent four weeks of carrier and seasonal regime shifts (`Step 1 Regime C`: `ROC-AUC = 0.6504`, `Precision@5% = 5.94%`, `BSS = -0.0061`), reproducing the static-schedule degradation and negative Brier Skill Score documented in [`docs/SCOPE.md`](SCOPE.md) (`ROC-AUC = 0.6387`, `Precision@5% = 5.92%`, `BSS = -0.0082`).
 
+---
+
+## 11. Step 2 Network-Cascade & Step 3 METAR Weather Features (`M1-06`)
+
+Real-time $T-2\text{ h}$ operational network-cascade features (Step 2) and backward as-of METAR weather features (Step 3) are implemented in [`src/flight_ml/infrastructure/features/network_cascade.py`](../src/flight_ml/infrastructure/features/network_cascade.py) and [`src/flight_ml/infrastructure/features/weather_metar.py`](../src/flight_ml/infrastructure/features/weather_metar.py), governed by the domain tolerance/window invariants in [`src/flight_ml/domain/cutoff.py`](../src/flight_ml/domain/cutoff.py). Together with the `38` frozen Step 1 columns (`M1-05`), they form a `77`-feature candidate superset (`38` Step 1 + `20` Step 2 + `19` Step 3) to be cataloged and reconciled against the `55`-feature v1 reference set in `M1-07` and evaluated/selected strictly on `2025` rolling-origin validation in `M1-09`.
+
+### 11.1 Step 2: Network-Cascade Feature Catalog (`20` Columns — Strictly Actual Timestamps)
+
+All `20` network features aggregate exclusively over flights whose **actual** departure (`dep_act_utc <= cutoff_utc`) or **actual** arrival (`arr_act_utc <= cutoff_utc`) occurred within half-open rolling windows `(cutoff_utc - W, cutoff_utc]` (`cutoff_utc = dep_sched_utc - 2h`), never using `dep_sched_utc` or `arr_sched_utc` as proxies:
+
+- **Channel A — Origin actual departures (`dep_act_utc`, `5` columns):** `orig_dep_count_2h`, `orig_dep_mean_delay_2h`, `orig_dep_del15_rate_2h`, `orig_dep_sev60_rate_2h`, `orig_dep_mean_delay_4h`.
+- **Channel B — Origin inbound actual arrivals (`arr_act_utc` at `dest == origin`, `4` columns):** `orig_arr_count_2h`, `orig_arr_mean_delay_2h`, `orig_arr_sev60_rate_2h`, `orig_arr_mean_delay_4h`.
+- **Channel C — Same-airline inbound actual arrivals at origin (`arr_act_utc` at `(airline, dest == origin)`, `3` columns):** `airline_orig_arr_count_3h`, `airline_orig_arr_mean_delay_3h`, `airline_orig_arr_sev60_rate_3h`.
+- **Channel D — Destination actual arrivals & departures (`4` columns):** `dest_arr_count_2h`, `dest_arr_mean_delay_2h`, `dest_arr_sev60_rate_2h`, `dest_dep_mean_delay_2h`.
+- **Channel E — Airline-wide & national system-wide cascade (`4` columns):** `airline_dep_mean_delay_2h`, `airline_arr_sev60_rate_3h`, `system_dep_mean_delay_2h`, `system_arr_sev60_rate_2h`.
+
+**Causality & numerical guarantees:**
+- **Structural stream isolation:** departure prefix tables project only `dep_act_utc` and `dep_delay_min` (never `arr_act_utc`/`arr_delay_min`), so airborne flights (`dep_act_utc <= cutoff_utc < arr_act_utc`) contribute only realized departure delay and zero arrival outcome.
+- **Exact `flight_key` self-exclusion:** sanitized operated flights allow `dep_delay_min == -120` (`dep_act_utc == cutoff_utc`; `1` real flight in `2023–2025` dev data and flight `8205` in M0-09 fixtures). Both departure and arrival streams subtract matched self-events across exact group keys and rolling intervals `(cutoff_utc - W, cutoff_utc]`.
+- **Empty-window & tie-handling semantics:** simultaneous 1-minute VRA ties are collapsed prior to cumulative prefix sums; counts are non-null `Int64 >= 0`; raw rates (`[0.0, 1.0]`) and unclamped signed mean delays (minutes) emit Polars `null` whenever post-exclusion `count == 0`.
+- **Real-time feed assumption:** requires a live operational flight-status feed that retrospective ANAC VRA CSVs do not provide (see [`docs/ARCHITECTURE.md`](ARCHITECTURE.md#operational-data-availability-assumption-live-status-feed-vs-anac-vra-publication-lag)).
+
+### 11.2 Step 3: METAR Weather Feature Catalog (`19` Columns — Backward As-Of `tolerance="2h"`)
+
+Backward as-of lookup at `cutoff_utc = dep_sched_utc - 2h` over the closed interval `[cutoff_utc - 2h, cutoff_utc]` (`allow_exact_matches=True`) on canonicalized `aerodrome_icao` for both origin and destination:
+
+- **Origin (`9` columns):** `origin_metar_missing`, `origin_visibility_sm`, `origin_ceiling_ft`, `origin_has_fog_mist`, `origin_has_thunderstorm`, `origin_has_precip`, `origin_wind_speed_kt`, `origin_temp_c`, `origin_dewpoint_spread_c`.
+- **Destination (`9` columns):** `dest_metar_missing`, `dest_visibility_sm`, `dest_ceiling_ft`, `dest_has_fog_mist`, `dest_has_thunderstorm`, `dest_has_precip`, `dest_wind_speed_kt`, `dest_temp_c`, `dest_dewpoint_spread_c`.
+- **Composite flag (`1` column):** `metar_missing` (`SNAPSHOT_METAR_MISSING_COLUMN`), defined as `origin_metar_missing | dest_metar_missing` (`1` whenever either origin or destination lacks an observation within `[cutoff_utc - 2h, cutoff_utc]`).
+
+**Empirical design notes (from `2023–2025` dev METAR, `2,111,586` rows, `0` holdout rows):**
+- `precip_1h_in` is `100%` constant `0.0` across Brazilian ASOS stations and is excluded; precipitation and convective activity are extracted via boundary-safe WMO/ICAO `wxcodes` regexes (`THUNDERSTORM_WX_REGEX` matching `TS`/`VCTS`/`±TSRA`/`±TSGR*`, and `PRECIP_WX_REGEX` matching `RA`/`DZ`/`SH`/`GR`/`GS` incl. `VCSH`), pre-derived as non-null `Int8` (`0`/`1`) prior to joining so clear-sky bulletins (`wxcodes is null`) yield `0` while missing endpoints (`*_metar_missing == 1`) yield `null` across all 8 weather columns (never zero-imputed).
+- `*_dewpoint_spread_c = temp_c - dewpoint_c` is validated for finiteness only (no `NaN`/`±inf`), permitting minor negative ASOS sensor/rounding noise on unseen data.
+- Both query functions expose an optional `include_observation_timestamps=True` hook (`_origin_metar_valid_utc`, `_dest_metar_valid_utc`, `_max_network_dep_act_utc`, `_max_network_arr_act_utc`) for attaching `TimestampedObservation` objects to `ContextSnapshot` in `M1-07`/`M2-02`; both validators explicitly reject these helper columns if passed as model features.
+
+### 11.3 Read-Only `2023–2025` Development Verification Diagnostics (`0` Holdout Rows Accessed)
+
+Verified over all **`2,270,990`** clean `2023–2025` flights (`dep_sched_utc < 2026-01-01 00:00 BRT`, `2,111,586` dev METAR observations, **`0` 2026 holdout rows accessed**):
+
+- **METAR `tolerance="2h"` missingness & coverage (`2023–2025` clean):**
+  - `origin_metar_missing == 1`: `67,557` (`2.97%` missing / `97.03%` covered)
+  - `dest_metar_missing == 1`: `75,828` (`3.34%` missing / `96.66%` covered)
+  - Composite `metar_missing == 1`: `141,155` (`6.22%` missing / `93.78%` both endpoints covered), reconciling cleanly with the `2023–2026` scheduled-flight coverage audit in Section 8.2 (`96.94%` / `96.57%` / `93.66%`).
+  - Matched weather prevalence: `origin_has_fog_mist = 3.39%`, `origin_has_thunderstorm = 2.24%`, `origin_has_precip = 8.91%`; `dest_has_fog_mist = 3.28%`, `dest_has_thunderstorm = 2.31%`, `dest_has_precip = 9.03%`.
+- **Network-cascade empty-window (`null`) rates (`2023–2025` clean):** `0.00%` on all 4 count columns and `system_*_2h`, `0.62%` on `airline_dep_mean_delay_2h`, `1.06%` on `airline_arr_sev60_rate_3h`, `11.50%–12.59%` on `4h` origin windows, `17.90%–21.28%` on `2h` airport windows, and `25.80%` on `airline_orig_arr_*_3h`.
+- **Integrity, 1-row parity & serving latency (`201` sampled dev flights incl. `dep_delay_min == -120`):**
+  - `0` non-finite values (`NaN`/`±inf`), `0` causal timestamp violations, and **`max_diff = 0.000e+00`** between vectorized batch `join_asof` and the $O(\log N)$ `search_sorted` 1-row serving path across all `39` M1-06 features.
+  - 1-row serving latency (with full schema & causal validation enabled): METAR **`0.91 ms` P50 / `1.07 ms` P95**, Network Cascade **`2.47 ms` P50 / `2.85 ms` P95**, combined **`3.39 ms` P50 / `3.80 ms` P95** (well inside the `< 25 ms` P95 Layer 1 serving SLO).
+
+---
+
+## 12. Versioned Feature Registry, Point-in-Time Engine & Anti-Leakage Suite (`M1-07`)
+
+The immutable causal feature catalog, single point-in-time entry function, matrix materializer, and anti-leakage test suite are implemented across:
+- [`src/flight_ml/domain/feature_registry.py`](../src/flight_ml/domain/feature_registry.py) — pure-Python stdlib (zero disk I/O) `FEATURE_REGISTRY_V1` (`version="v1.0.0"`, `schema_hash=0d245b732d42b889...`), exposing reusable `columns_for_step()`, `categorical_columns()`, `numeric_columns()`, and `treeshap_label()` helpers for `M1-08`, `M1-09`, `M1-11`, and `M2-01`.
+- [`config/feature_registry_v1.json`](../config/feature_registry_v1.json) — committed machine-readable registry snapshot verified against `FEATURE_REGISTRY_V1` with zero drift in CI.
+- [`src/flight_ml/infrastructure/features/point_in_time.py`](../src/flight_ml/infrastructure/features/point_in_time.py) — `PointInTimeFeatureIndex`, the single canonical entrypoint `build_point_in_time_features()` (shared by offline training/validation and online serving), `build_context_snapshot()` (wiring `TimestampedObservation`s end-to-end into `ContextSnapshot`), and `validate_feature_matrix()`.
+- [`src/flight_ml/infrastructure/features/materializer.py`](../src/flight_ml/infrastructure/features/materializer.py) & [`src/flight_ml/infrastructure/features/cli.py`](../src/flight_ml/infrastructure/features/cli.py) — dedicated lightweight CLI (`make features`, zero `lightgbm`/`numpy` imports).
+
+```bash
+make features
+# Verify committed config/feature_registry_v1.json has zero drift:
+uv run python -m flight_ml.infrastructure.features.cli verify-registry
+```
+
+### 12.1 Reconciliation of Registry `v1.0.0` (`77` Features) with the `55`-Feature Reference Set
+
+`docs/SCOPE.md` Section 3 records an aggregate **`55`-feature** v1 reference benchmark for Step 3 without enumerating per-family v1 subtotals or freezing v1 column names. In v2.2 (`v1.0.0`), the `77`-feature catalog (`+22` net candidate features vs. the aggregate `55`-feature v1 count) is documented transparently below without fabricating undocumented v1 subtotals; evidence-based feature pruning happens strictly on `2025` rolling-origin validation in `M1-09` (minting a new registry version such as `v1.1.0` if features are pruned):
+
+| Registry Group (`v1.0.0`) | Ablation Step | `v2.2` Count | Source(s) | Availability Regime | Structural Rationale vs. Aggregate `55`-Feature v1 Reference |
+| --- | --- | ---: | --- | --- | --- |
+| `step1_schedule_equipment` | Step 1 | `10` | ANAC VRA schedule | `published_schedule` | `4` canonicalized categoricals + block duration, BRT hour, sub-hour `sin`/`cos`, seat capacity (`<= 0 -> null`), codeshare |
+| `step1_route_airport` | Step 1 | `6` | OurAirports BR | `static_reference` / `published_schedule` | WGS-84 distance, block padding per 100 km, origin/dest elevations, SP/RJ metro hub flags |
+| `step1_calendar_holiday` | Step 1 | `9` | VRA schedule + `holidays` BR | `published_schedule` / `static_reference` | BRT weekday/weekend, leap-year `doy` `sin`/`cos`, holiday / eve / day-after / bridge day / nearest holiday distance |
+| `step1_historical_delay` | Step 1 | `9` | `vra_clean` history | `completed_operated_history` (`arr_act_utc <= cutoff_utc - history_lag`) | Empirical-Bayes route/airline rates + signed mean + stationary 30d counts replacing monotonically drifting expanding counts |
+| `step1_historical_cancellation` | Step 1 | `4` | `vra_scheduled` history | `resolved_scheduled_history_48h` (`max(dep_sched, arr_sched) <= cutoff_utc - max(history_lag, 48h)`) | Dual expanding & 30d cancellation rates protected by the mandatory 48-hour resolution buffer (`route_cancel_rate_30d` feeds `ContextSnapshot`) |
+| `step2_network_cascade` | Step 2 | `20` | Live actual movements (`dep_act_utc`, `arr_act_utc`) | `actual_departure_t_minus_2h` / `actual_arrival_t_minus_2h` | Five propagation channels (`orig_dep` 2h/4h, `orig_arr` 2h/4h, `airline_orig_arr` 3h, `dest_arr`/`dest_dep` 2h, `airline`/`system` 2h/3h) strictly on actual timestamps |
+| `step3_weather_metar` | Step 3 | `19` | IEM ASOS-METAR (origin + dest) | `metar_asof_t_minus_2h` (`valid_utc in [cutoff_utc - 2h, cutoff_utc]`) | Symmetric origin (`9`) & destination (`9`) weather with audited `'VV '` + 4-layer ceilings and WMO `TS`/precip regexes, plus composite `metar_missing` (`1`) |
+| **Total (`v1.0.0`)** | **Steps 1–3** | **`77`** | | | **`+22` net candidate superset over `55`-feature v1 aggregate (`SCOPE.md` lists aggregate count only)** |
+
+### 12.2 Holdout-Free `make features` Artifacts & `2023–2025` Dev Verification (`0` Holdout Rows)
+
+`make features` filters empirical temporal inputs (`vra_clean`, `vra_scheduled`, `metar_br`) strictly below `HOLDOUT_START_UTC` (`2026-01-01 00:00 BRT`, **`0` 2026 holdout rows accessed**), while intentionally preserving static/deterministic reference tables (`aerodromes_br.parquet`, `holidays_br.parquet`) in full so all `1,876` flights on `2025-12-31` BRT observe the statutory `2026-01-01` holiday (`is_holiday_eve_brt == 1`, `days_to_nearest_holiday_brt == 1`). Feature matrices contain strictly `flight_key` + the `77` registered features (zero target, outcome, or `_`-prefixed columns); targets (`y_sev60`, `y_sev45`, `y_del15` from `flight_ml.domain.targets`) and split metadata are persisted in a separate Parquet file:
+
+| Artifact (`data/processed/`, git-ignored) | Rows | Columns | Purpose | Content SHA-256 (prefix) |
+| --- | ---: | ---: | --- | --- |
+| `features_train_2023_2024.parquet` | `1,497,642` | `78` (`flight_key` + `77` features) | Dual-purged initial training matrix (`0` arrival leaks `>= 2025-01-01 BRT`) | `77528205c639c9d9...` |
+| `features_bridge_2024_purge.parquet` | `3,919` | `78` (`flight_key` + `77` features) | `2024-12-30..31` BRT bridge excluded from Fold 1, retained for Folds 2–12 | `24544d9f79a95655...` |
+| `features_val_2025.parquet` | `769,429` | `78` (`flight_key` + `77` features) | Full 2025 validation matrix across 12 expanding rolling-origin folds | `13ab35c4ba08936c...` |
+| `targets_dev_2023_2025.parquet` | `2,270,990` | `9` (keys, timestamps, `y_sev60`/`y_sev45`/`y_del15`, split) | Strictly separate labels & split metadata table | `9847acee6e911270...` |
+| `feature_matrix_manifest.json` | — | — | Lineage digest (`data/manifest.json`), registry hash, `holdout_rows_accessed: 0` | — |
+
+- **End-to-end 1-row serving latency & parity (`201` sampled `2023–2025` dev flights incl. real `dep_delay_min == -120` flight, `0` holdout rows):**
+  - Pre-indexed `PointInTimeFeatureIndex` startup build (`2.27M` flights + `2.11M` METAR): `8.02 s`.
+  - Per-component 1-row fast path: `schedule_calendar` **`0.37 ms` P50 / `0.45 ms` P95**, `historical_rates` **`1.62 ms` P50 / `1.89 ms` P95**, `network_cascade` **`2.45 ms` P50 / `2.84 ms` P95**, `weather_metar` **`0.92 ms` P50 / `1.08 ms` P95**.
+  - Unified **`build_point_in_time_features()`** (all `77` features + scalar fast-path validation): **`8.73 ms` P50 / `9.35 ms` P95** (1-row `DataFrame`) and **`8.90 ms` P50 / `9.61 ms` P95** (`ScheduledFlight`).
+  - End-to-end **`build_context_snapshot()`** (`ScheduledFlight -> ContextSnapshot` with `TimestampedObservation` causal verification): **`9.38 ms` P50 / `10.16 ms` P95** (`max_abs_diff = 2.274e-13 <= 1e-12` vs. offline batch).
+
+
+

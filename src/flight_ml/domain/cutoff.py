@@ -14,10 +14,53 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from flight_ml.domain.errors import CausalCutoffViolationError, InvalidTimestampError
+from flight_ml.domain.errors import (
+    CausalCutoffViolationError,
+    InvalidFeatureParameterError,
+    InvalidTimestampError,
+)
 
 CAUSAL_CUTOFF_HOURS: int = 2
 CAUSAL_CUTOFF_HORIZON: timedelta = timedelta(hours=CAUSAL_CUTOFF_HOURS)
+
+METAR_ASOF_TOLERANCE_HOURS: int = 2
+METAR_ASOF_TOLERANCE: timedelta = timedelta(hours=METAR_ASOF_TOLERANCE_HOURS)
+
+
+def validate_metar_tolerance(
+    tolerance: timedelta,
+    *,
+    field_name: str = "tolerance",
+) -> timedelta:
+    """Validate that a backward METAR as-of tolerance is a non-negative timedelta."""
+    if not isinstance(tolerance, timedelta):
+        raise InvalidFeatureParameterError(
+            f"{field_name} must be a timedelta instance; got {type(tolerance).__name__}."
+        )
+    if tolerance < timedelta(0):
+        raise InvalidFeatureParameterError(
+            f"{field_name} must be non-negative (>= 0 s) to preserve backward T-2 h "
+            f"causality; got {tolerance!r} ({tolerance.total_seconds():.6f} s)."
+        )
+    return tolerance
+
+
+def validate_causal_window(
+    window: timedelta,
+    *,
+    field_name: str = "window",
+) -> timedelta:
+    """Validate that a backward rolling causal lookback window is strictly positive."""
+    if not isinstance(window, timedelta):
+        raise InvalidFeatureParameterError(
+            f"{field_name} must be a timedelta instance; got {type(window).__name__}."
+        )
+    if window <= timedelta(0):
+        raise InvalidFeatureParameterError(
+            f"{field_name} must be strictly positive (> 0 s); "
+            f"got {window!r} ({window.total_seconds():.6f} s)."
+        )
+    return window
 
 
 def ensure_utc_datetime(value: datetime, *, field_name: str = "timestamp") -> datetime:

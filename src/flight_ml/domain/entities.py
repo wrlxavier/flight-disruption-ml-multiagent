@@ -47,16 +47,23 @@ _FLIGHT_KEY_TS_FORMAT = "%Y%m%dT%H%MZ"
 
 FORBIDDEN_POST_CUTOFF_FEATURE_NAMES: frozenset[str] = frozenset(
     {
+        "arr_act",
+        "arr_act_raw",
         "arr_act_utc",
         "arr_delay_min",
         "arr_status",
+        "dep_act",
+        "dep_act_raw",
         "dep_act_utc",
         "dep_delay_min",
         "dep_status",
         "dur_act_min",
         "flight_status",
         "is_cancelled",
+        "justificativa",
         "justification",
+        "sit_chegada",
+        "sit_partida",
         "y_del15",
         "y_sev45",
         "y_sev60",
