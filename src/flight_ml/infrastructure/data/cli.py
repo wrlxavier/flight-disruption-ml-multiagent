@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flight_ml.infrastructure.data.acquisition import HashConflictError, acquire_raw_data
 from flight_ml.infrastructure.data.audit import run_raw_data_audit
+from flight_ml.infrastructure.data.auxiliary_ingestion import ingest_auxiliary_datasets
 from flight_ml.infrastructure.data.manifest import (
     DEFAULT_MANIFEST_REL_PATH,
     DataManifestError,
@@ -18,9 +19,18 @@ from flight_ml.infrastructure.data.manifest import (
     verify_manifest,
     write_manifest,
 )
+from flight_ml.infrastructure.data.splits import (
+    TEMPORAL_SPLIT_REPORT_FILENAME,
+    summarize_temporal_splits_from_parquet,
+)
 from flight_ml.infrastructure.data.synthetic import (
     DEFAULT_SYNTHETIC_SEED,
     generate_synthetic_dataset,
+)
+from flight_ml.infrastructure.data.vra_sanitizer import (
+    VRA_CLEAN_FILENAME,
+    VRA_SCHEDULED_FILENAME,
+    sanitize_vra_dataset,
 )
 
 
@@ -95,6 +105,88 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_SYNTHETIC_SEED,
         help=f"Deterministic RNG seed (default: {DEFAULT_SYNTHETIC_SEED}).",
+    )
+
+    sanitize_vra_parser = subparsers.add_parser(
+        "sanitize-vra",
+        help="Sanitize raw ANAC VRA CSVs with Polars into clean and scheduled Parquet tables.",
+    )
+    sanitize_vra_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Output directory for Parquet and funnel files (default: <repo-root>/data/interim).",
+    )
+    sanitize_vra_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the sanitization funnel as formatted JSON instead of human-readable text.",
+    )
+
+    ingest_aux_parser = subparsers.add_parser(
+        "ingest-auxiliary",
+        help=(
+            "Ingest Brazilian METAR, OurAirports aerodromes, and holidays into "
+            "data/interim/ and report scheduled-flight coverage."
+        ),
+    )
+    ingest_aux_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Output directory for Parquet and report files (default: <repo-root>/data/interim).",
+    )
+    ingest_aux_parser.add_argument(
+        "--scheduled-parquet",
+        type=Path,
+        default=None,
+        help=(
+            "Optional path to vra_scheduled.parquet for coverage reporting "
+            "(defaults to <output-dir>/vra_scheduled.parquet if present)."
+        ),
+    )
+    ingest_aux_parser.add_argument(
+        "--holidays-csv",
+        type=Path,
+        default=None,
+        help=(
+            "Optional CSV path overriding the pinned holidays library (e.g. synthetic fixtures)."
+        ),
+    )
+    ingest_aux_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the ingestion and coverage report as formatted JSON.",
+    )
+
+    report_splits_parser = subparsers.add_parser(
+        "report-splits",
+        help=(
+            "Verify temporal splits, 48h + arrival-cutoff purges across all 12 "
+            "2025 folds and 2025/2026 boundary, and report split row counts."
+        ),
+    )
+    report_splits_parser.add_argument(
+        "--interim-dir",
+        type=Path,
+        default=None,
+        help="Directory containing vra_clean.parquet (default: <repo-root>/data/interim).",
+    )
+    report_splits_parser.add_argument(
+        "--write-json",
+        action="store_true",
+        help=(
+            "Persist the metadata-only split report JSON to "
+            "<interim-dir>/temporal_split_report.json."
+        ),
+    )
+    report_splits_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the temporal split report as formatted JSON instead of human-readable text.",
     )
     return parser
 
@@ -191,7 +283,69 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"airports={summary.total_airports}, holidays={summary.total_holidays}"
             )
             return 0
-    except (HashConflictError, DataManifestError) as exc:
+
+        if args.command == "sanitize-vra":
+            sanitize_result = sanitize_vra_dataset(
+                repo_root,
+                output_dir=args.output_dir,
+                write_outputs=True,
+            )
+            if args.as_json:
+                print(json.dumps(sanitize_result.funnel.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(sanitize_result.funnel.format_text())
+                if sanitize_result.clean_parquet_path is not None:
+                    print(f"\nWrote clean table:     {sanitize_result.clean_parquet_path}")
+                if sanitize_result.scheduled_parquet_path is not None:
+                    print(f"Wrote scheduled table: {sanitize_result.scheduled_parquet_path}")
+                if sanitize_result.funnel_json_path is not None:
+                    print(f"Wrote funnel JSON:     {sanitize_result.funnel_json_path}")
+            return 0
+
+        if args.command == "ingest-auxiliary":
+            aux_result = ingest_auxiliary_datasets(
+                repo_root,
+                output_dir=args.output_dir,
+                scheduled_parquet_path=args.scheduled_parquet,
+                holidays_csv=args.holidays_csv,
+                write_outputs=True,
+            )
+            if args.as_json:
+                print(json.dumps(aux_result.report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(aux_result.report.format_text())
+                if aux_result.metar_parquet_path is not None:
+                    print(f"\nWrote METAR table:      {aux_result.metar_parquet_path}")
+                if aux_result.aerodromes_parquet_path is not None:
+                    print(f"Wrote aerodromes table: {aux_result.aerodromes_parquet_path}")
+                if aux_result.holidays_parquet_path is not None:
+                    print(f"Wrote holidays table:   {aux_result.holidays_parquet_path}")
+                if aux_result.coverage_report_path is not None:
+                    print(f"Wrote coverage report:  {aux_result.coverage_report_path}")
+            return 0
+
+        if args.command == "report-splits":
+            interim_dir = (
+                args.interim_dir.resolve()
+                if args.interim_dir is not None
+                else repo_root / "data" / "interim"
+            )
+            clean_parquet = interim_dir / VRA_CLEAN_FILENAME
+            sched_parquet = interim_dir / VRA_SCHEDULED_FILENAME
+            out_json = interim_dir / TEMPORAL_SPLIT_REPORT_FILENAME if args.write_json else None
+            split_report = summarize_temporal_splits_from_parquet(
+                clean_parquet,
+                scheduled_parquet_path=sched_parquet if sched_parquet.is_file() else None,
+                output_json_path=out_json,
+            )
+            if args.as_json:
+                print(json.dumps(split_report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(split_report.format_text())
+                if out_json is not None:
+                    print(f"\nWrote split report JSON: {out_json}")
+            return 0
+    except (HashConflictError, DataManifestError, FileNotFoundError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 

@@ -34,6 +34,15 @@ def test_ci_workflow_runs_required_quality_gates_without_secrets() -> None:
 
 
 @pytest.mark.architecture
+def test_makefile_exposes_features_target_and_ci_runs_leakage_suite() -> None:
+    makefile_content = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "features:" in makefile_content
+    assert "flight_ml.infrastructure.features.cli build" in makefile_content
+    assert (REPO_ROOT / "tests" / "leakage" / "test_feature_registry_and_anti_leakage.py").is_file()
+    assert (REPO_ROOT / "config" / "feature_registry_v1.json").is_file()
+
+
+@pytest.mark.architecture
 def test_pr_template_has_required_checkbox_sections() -> None:
     content = PR_TEMPLATE_PATH.read_text(encoding="utf-8")
     lower = content.lower()
