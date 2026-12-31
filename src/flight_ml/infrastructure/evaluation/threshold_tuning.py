@@ -39,7 +39,7 @@ import json
 import math
 import os
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,7 +56,6 @@ from flight_ml.domain import (
     HOLDOUT_START_UTC,
     ROLLING_ORIGIN_FOLD_COUNT,
     VALIDATION_START_UTC,
-    CostParameters,
     InvalidProbabilityError,
     InvalidSnapshotError,
     InvalidThresholdPolicyError,
@@ -71,6 +70,15 @@ from flight_ml.infrastructure.evaluation.calibration import (
     DEFAULT_CALIBRATION_CONFIG_REL_PATH,
     CalibrationConfig,
     load_calibration_config,
+)
+from flight_ml.infrastructure.evaluation.metrics import (
+    ThresholdOperatingPointMetrics as ThresholdOperatingPointMetrics,
+)
+from flight_ml.infrastructure.evaluation.metrics import (
+    encode_brt_day_indices,
+)
+from flight_ml.infrastructure.evaluation.metrics import (
+    evaluate_threshold_operating_point as evaluate_threshold_operating_point,
 )
 from flight_ml.infrastructure.ml.threshold_policy import (
     DEFAULT_DECISION_THRESHOLDS_REL_PATH,
@@ -112,97 +120,6 @@ def _write_json_atomic(payload: dict[str, Any], path: Path) -> None:
     tmp_path = path.with_name(f"{path.name}.tmp")
     tmp_path.write_text(serialized, encoding="utf-8")
     os.replace(tmp_path, path)
-
-
-@dataclass(frozen=True)
-class ThresholdOperatingPointMetrics:
-    """Operational gate metrics for one ``(C_FP, C_FN)`` / ``t*`` operating point."""
-
-    cost_fp: float
-    cost_fn: float
-    fn_to_fp_ratio: float
-    threshold: float
-    is_selected: bool
-    total_flights: int
-    total_positives: int
-    prevalence: float
-    alerted_flights: int
-    discarded_flights: int
-    tp: int
-    fp: int
-    fn: int
-    tn: int
-    share_discarded: float
-    share_alerted: float
-    alerts_per_1000_flights: float
-    precision: float
-    recall: float
-    f1: float
-    precision_lift: float
-    active_brt_days: int
-    flights_per_day_mean: float
-    positives_per_day_mean: float
-    alerts_per_day_mean: float
-    alerts_per_day_std: float
-    alerts_per_day_min: int
-    alerts_per_day_p10: float
-    alerts_per_day_median: float
-    alerts_per_day_p90: float
-    alerts_per_day_max: int
-    tp_per_day_mean: float
-    fp_per_day_mean: float
-    zero_alert_days: int
-    expected_cost_per_flight: float
-    never_alert_cost_per_flight: float
-    always_alert_cost_per_flight: float
-    best_trivial_policy: str
-    best_trivial_cost_per_flight: float
-    expected_cost_reduction_vs_trivial: float
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize operating point metrics to a JSON-safe dictionary."""
-        return {
-            "cost_fp": self.cost_fp,
-            "cost_fn": self.cost_fn,
-            "fn_to_fp_ratio": self.fn_to_fp_ratio,
-            "threshold": self.threshold,
-            "is_selected": self.is_selected,
-            "total_flights": self.total_flights,
-            "total_positives": self.total_positives,
-            "prevalence": self.prevalence,
-            "alerted_flights": self.alerted_flights,
-            "discarded_flights": self.discarded_flights,
-            "tp": self.tp,
-            "fp": self.fp,
-            "fn": self.fn,
-            "tn": self.tn,
-            "share_discarded": self.share_discarded,
-            "share_alerted": self.share_alerted,
-            "alerts_per_1000_flights": self.alerts_per_1000_flights,
-            "precision": self.precision,
-            "recall": self.recall,
-            "f1": self.f1,
-            "precision_lift": self.precision_lift,
-            "active_brt_days": self.active_brt_days,
-            "flights_per_day_mean": self.flights_per_day_mean,
-            "positives_per_day_mean": self.positives_per_day_mean,
-            "alerts_per_day_mean": self.alerts_per_day_mean,
-            "alerts_per_day_std": self.alerts_per_day_std,
-            "alerts_per_day_min": self.alerts_per_day_min,
-            "alerts_per_day_p10": self.alerts_per_day_p10,
-            "alerts_per_day_median": self.alerts_per_day_median,
-            "alerts_per_day_p90": self.alerts_per_day_p90,
-            "alerts_per_day_max": self.alerts_per_day_max,
-            "tp_per_day_mean": self.tp_per_day_mean,
-            "fp_per_day_mean": self.fp_per_day_mean,
-            "zero_alert_days": self.zero_alert_days,
-            "expected_cost_per_flight": self.expected_cost_per_flight,
-            "never_alert_cost_per_flight": self.never_alert_cost_per_flight,
-            "always_alert_cost_per_flight": self.always_alert_cost_per_flight,
-            "best_trivial_policy": self.best_trivial_policy,
-            "best_trivial_cost_per_flight": self.best_trivial_cost_per_flight,
-            "expected_cost_reduction_vs_trivial": self.expected_cost_reduction_vs_trivial,
-        }
 
 
 @dataclass(frozen=True)
@@ -520,138 +437,6 @@ def validate_calibrated_oof_2025_dataframe(
     return oof_df.sort(["fold_index", "dep_sched_utc", FLIGHT_KEY_COLUMN])
 
 
-def evaluate_threshold_operating_point(
-    y_true: npt.NDArray[np.int8],
-    calibrated_prob: npt.NDArray[np.float64],
-    day_indices: npt.NDArray[np.intp],
-    *,
-    active_brt_days: int,
-    costs: CostParameters,
-    is_selected: bool = False,
-) -> ThresholdOperatingPointMetrics:
-    """Compute exact gate, confusion, daily-volume, and Bayes-cost metrics for one ``(C_FP, C_FN)``.
-
-    Args:
-        y_true: 1-D binary outcome array in ``{0, 1}``.
-        calibrated_prob: 1-D calibrated probability array in ``[0.0, 1.0]``.
-        day_indices: 1-D integer array in ``[0, active_brt_days)`` indexing each
-            row's BRT calendar date so zero-alert active days are always included
-            in daily distribution statistics.
-        active_brt_days: Total count of distinct active BRT days (``>= 1``).
-        costs: Strictly positive :class:`CostParameters` defining ``t*``.
-        is_selected: Whether this cost ratio is the selected production ratio.
-    """
-    if y_true.ndim != 1 or calibrated_prob.ndim != 1 or day_indices.ndim != 1:
-        raise ValueError("y_true, calibrated_prob, and day_indices must be 1-D arrays.")
-    n_total = int(y_true.size)
-    if n_total == 0 or calibrated_prob.size != n_total or day_indices.size != n_total:
-        raise ValueError(
-            "y_true, calibrated_prob, and day_indices must be non-empty arrays of equal length."
-        )
-    if active_brt_days <= 0:
-        raise ValueError(f"active_brt_days must be >= 1; got {active_brt_days}.")
-
-    threshold = costs.optimal_threshold
-    alerted = calibrated_prob >= threshold
-    positives = y_true == 1
-
-    alerted_flights = int(np.sum(alerted))
-    discarded_flights = n_total - alerted_flights
-    total_positives = int(np.sum(positives))
-    tp = int(np.sum(alerted & positives))
-    fp = alerted_flights - tp
-    fn = total_positives - tp
-    tn = discarded_flights - fn
-
-    prevalence = total_positives / n_total
-    share_alerted = alerted_flights / n_total
-    share_discarded = discarded_flights / n_total
-    alerts_per_1000 = 1000.0 * share_alerted
-
-    precision = (tp / alerted_flights) if alerted_flights > 0 else 0.0
-    recall = (tp / total_positives) if total_positives > 0 else 0.0
-    f1 = (2.0 * precision * recall / (precision + recall)) if (precision + recall) > 0.0 else 0.0
-    precision_lift = (precision / prevalence) if prevalence > 0.0 else 0.0
-
-    daily_alerts = np.bincount(
-        day_indices,
-        weights=alerted.astype(np.int64),
-        minlength=active_brt_days,
-    ).astype(np.int64)
-    daily_alerts_f = daily_alerts.astype(np.float64)
-
-    alerts_per_day_mean = float(np.mean(daily_alerts_f))
-    alerts_per_day_std = float(np.std(daily_alerts_f, ddof=0))
-    alerts_per_day_min = int(np.min(daily_alerts))
-    alerts_per_day_p10 = float(np.quantile(daily_alerts_f, 0.10))
-    alerts_per_day_median = float(np.median(daily_alerts_f))
-    alerts_per_day_p90 = float(np.quantile(daily_alerts_f, 0.90))
-    alerts_per_day_max = int(np.max(daily_alerts))
-    zero_alert_days = int(np.sum(daily_alerts == 0))
-
-    expected_cost = (costs.cost_fp * fp + costs.cost_fn * fn) / n_total
-    never_alert_cost = (costs.cost_fn * total_positives) / n_total
-    always_alert_cost = (costs.cost_fp * (n_total - total_positives)) / n_total
-    if never_alert_cost <= always_alert_cost:
-        best_trivial_policy = "never_alert"
-        best_trivial_cost = never_alert_cost
-    else:
-        best_trivial_policy = "always_alert"
-        best_trivial_cost = always_alert_cost
-
-    cost_reduction = 1.0 - (expected_cost / best_trivial_cost) if best_trivial_cost > 0.0 else 0.0
-
-    return ThresholdOperatingPointMetrics(
-        cost_fp=costs.cost_fp,
-        cost_fn=costs.cost_fn,
-        fn_to_fp_ratio=costs.fn_to_fp_ratio,
-        threshold=threshold,
-        is_selected=is_selected,
-        total_flights=n_total,
-        total_positives=total_positives,
-        prevalence=prevalence,
-        alerted_flights=alerted_flights,
-        discarded_flights=discarded_flights,
-        tp=tp,
-        fp=fp,
-        fn=fn,
-        tn=tn,
-        share_discarded=share_discarded,
-        share_alerted=share_alerted,
-        alerts_per_1000_flights=alerts_per_1000,
-        precision=precision,
-        recall=recall,
-        f1=f1,
-        precision_lift=precision_lift,
-        active_brt_days=active_brt_days,
-        flights_per_day_mean=n_total / active_brt_days,
-        positives_per_day_mean=total_positives / active_brt_days,
-        alerts_per_day_mean=alerts_per_day_mean,
-        alerts_per_day_std=alerts_per_day_std,
-        alerts_per_day_min=alerts_per_day_min,
-        alerts_per_day_p10=alerts_per_day_p10,
-        alerts_per_day_median=alerts_per_day_median,
-        alerts_per_day_p90=alerts_per_day_p90,
-        alerts_per_day_max=alerts_per_day_max,
-        tp_per_day_mean=tp / active_brt_days,
-        fp_per_day_mean=fp / active_brt_days,
-        zero_alert_days=zero_alert_days,
-        expected_cost_per_flight=expected_cost,
-        never_alert_cost_per_flight=never_alert_cost,
-        always_alert_cost_per_flight=always_alert_cost,
-        best_trivial_policy=best_trivial_policy,
-        best_trivial_cost_per_flight=best_trivial_cost,
-        expected_cost_reduction_vs_trivial=cost_reduction,
-    )
-
-
-def _encode_day_indices(
-    dep_dates: Sequence[str] | npt.NDArray[Any],
-) -> tuple[npt.NDArray[np.intp], int]:
-    unique_dates, inverse = np.unique(np.asarray(dep_dates, dtype=object), return_inverse=True)
-    return inverse.astype(np.intp, copy=False), int(unique_dates.size)
-
-
 def evaluate_threshold_policy_on_2025_oof(
     oof_df: pl.DataFrame,
     policy: VersionedThresholdPolicy,
@@ -693,7 +478,7 @@ def evaluate_threshold_policy_on_2025_oof(
     y_all = validated["y_true"].to_numpy().astype(np.int8, copy=False)
     p_all = validated["calibrated_prob"].to_numpy().astype(np.float64, copy=False)
     dates_all = validated["dep_date_brt"].to_numpy()
-    day_idx_all, active_days_all = _encode_day_indices(dates_all)
+    day_idx_all, active_days_all = encode_brt_day_indices(dates_all)
 
     fold_pairs = sorted(
         {
@@ -711,7 +496,7 @@ def evaluate_threshold_policy_on_2025_oof(
     if has_ex_dec:
         y_ex_dec = y_all[ex_dec_mask]
         p_ex_dec = p_all[ex_dec_mask]
-        day_idx_ex_dec, active_days_ex_dec = _encode_day_indices(dates_all[ex_dec_mask])
+        day_idx_ex_dec, active_days_ex_dec = encode_brt_day_indices(dates_all[ex_dec_mask])
     else:
         y_ex_dec = np.empty(0, dtype=np.int8)
         p_ex_dec = np.empty(0, dtype=np.float64)
@@ -723,7 +508,7 @@ def evaluate_threshold_policy_on_2025_oof(
     ] = []
     for f_idx, f_label in fold_pairs:
         mask = fold_indices_arr == f_idx
-        f_day_idx, f_days = _encode_day_indices(dates_all[mask])
+        f_day_idx, f_days = encode_brt_day_indices(dates_all[mask])
         fold_slices.append((f_idx, f_label, y_all[mask], p_all[mask], f_day_idx, f_days))
 
     level_reports: dict[TripCriticality, CriticalityLevelThresholdReport] = {}
