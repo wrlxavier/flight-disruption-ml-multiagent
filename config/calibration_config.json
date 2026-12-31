@@ -1,0 +1,27 @@
+{
+  "active_brt_days": 334,
+  "evaluated_fold_count": 11,
+  "evaluated_fold_range": "2025-02..2025-12",
+  "evaluated_rows": 701949,
+  "fallback_to_identity": false,
+  "feature_registry_schema_hash": "0d245b732d42b8897a4bb43d189f8f220d6e3f7ea460622669af01be5a854314",
+  "feature_registry_version": "v1.0.0",
+  "model_config_id": "H6_high_cap_deep_conv__F0_full_77",
+  "pooled_forward_metrics": {
+    "brier": 0.025553612789681764,
+    "bss_causal_prior": 0.05876879503588939,
+    "bss_realized": 0.0583556758820577,
+    "ece_quantile_10": 0.0011029428293946875,
+    "ece_uniform_10": 0.001287754315686499,
+    "log_loss": 0.11321557536307013,
+    "pr_auc": 0.1436314048021659,
+    "precision_at_5pct_daily_mean": 0.09162475650531773,
+    "precision_at_5pct_pooled": 0.1575918169644129,
+    "roc_auc": 0.7461799188163767
+  },
+  "schema_version": 1,
+  "selected_method": "platt",
+  "selection_rationale": "Selected platt under pre-registered Section 3.2 rule (pooled forward ece_quantile_10=0.00110 vs raw=0.00181, delta=-0.00071; brier=0.02555 vs raw=0.02556, delta=-0.00000; log_loss=0.11322 vs raw=0.11321; passed all [0, 1] and monotonicity hard gates).",
+  "selection_rule_version": "eval_doc_sec3_2_v1",
+  "target_column": "y_sev60"
+}

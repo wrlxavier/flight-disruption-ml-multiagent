@@ -1,11 +1,13 @@
 """Architectural tests enforcing dependency and lockfile constraints.
 
 Enforced rules:
-1. ``uv.lock`` must never contain ``langchain-mcp-adapters`` or any
-   vector-database client package.
-2. ``pyproject.toml`` must never declare a PostgreSQL driver, Redis client, or
-   ORM as a direct dependency (transitive ones in ``uv.lock``, such as those
-   brought in by MLflow, are permitted).
+1. ``uv.lock`` must never contain ``langchain-mcp-adapters``, any
+   vector-database client package, or DVC (``dvc`` / ``dvc-*``).
+2. ``pyproject.toml`` must never declare a PostgreSQL driver, Redis client,
+   ORM, or DVC as a direct dependency (transitive ORMs/drivers in ``uv.lock``,
+   such as SQLAlchemy brought in by MLflow, are permitted).
+3. The repository must never contain DVC control artifacts (``.dvc``,
+   ``dvc.yaml``, ``dvc.lock``, ``.dvcignore``).
 """
 
 from __future__ import annotations
@@ -23,6 +25,14 @@ PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 UV_LOCK_PATH = REPO_ROOT / "uv.lock"
 
 FORBIDDEN_LOCK_LEGACY_MCP: frozenset[str] = frozenset({"langchain-mcp-adapters"})
+FORBIDDEN_LOCK_EXTERNAL_SHAP: frozenset[str] = frozenset({"shap"})
+
+FORBIDDEN_DVC_ARTIFACTS: tuple[str, ...] = (".dvc", "dvc.yaml", "dvc.lock", ".dvcignore")
+
+
+def _is_dvc_package(norm_name: str) -> bool:
+    return norm_name == "dvc" or norm_name.startswith("dvc-")
+
 
 FORBIDDEN_LOCK_VECTOR_DB_CLIENTS: frozenset[str] = frozenset(
     {
@@ -166,6 +176,14 @@ def check_uv_lock_packages(lock_path: Path) -> list[DependencyViolation]:
                     package=norm,
                 )
             )
+        if norm in FORBIDDEN_LOCK_EXTERNAL_SHAP:
+            violations.append(
+                DependencyViolation(
+                    source=lock_path,
+                    rule="lockfile-no-external-shap",
+                    package=norm,
+                )
+            )
         if norm in FORBIDDEN_LOCK_VECTOR_DB_CLIENTS:
             violations.append(
                 DependencyViolation(
@@ -174,12 +192,20 @@ def check_uv_lock_packages(lock_path: Path) -> list[DependencyViolation]:
                     package=norm,
                 )
             )
+        if _is_dvc_package(norm):
+            violations.append(
+                DependencyViolation(
+                    source=lock_path,
+                    rule="lockfile-no-dvc",
+                    package=norm,
+                )
+            )
 
     return violations
 
 
 def check_direct_dependencies(pyproject_path: Path) -> list[DependencyViolation]:
-    """Fail if pyproject.toml declares a PostgreSQL driver, Redis client, or ORM directly."""
+    """Fail if pyproject.toml declares a PostgreSQL driver, Redis client, ORM, or DVC directly."""
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     violations: list[DependencyViolation] = []
 
@@ -211,7 +237,39 @@ def check_direct_dependencies(pyproject_path: Path) -> list[DependencyViolation]
                     package=norm,
                 )
             )
+        if _is_dvc_package(norm):
+            violations.append(
+                DependencyViolation(
+                    source=pyproject_path,
+                    rule="direct-no-dvc",
+                    package=norm,
+                )
+            )
+        if norm in FORBIDDEN_LOCK_EXTERNAL_SHAP:
+            violations.append(
+                DependencyViolation(
+                    source=pyproject_path,
+                    rule="direct-no-external-shap",
+                    package=norm,
+                )
+            )
 
+    return violations
+
+
+def check_no_dvc_repo_artifacts(repo_root: Path) -> list[DependencyViolation]:
+    """Fail if DVC control files or directories exist in the repository root."""
+    violations: list[DependencyViolation] = []
+    for rel_name in FORBIDDEN_DVC_ARTIFACTS:
+        candidate = repo_root / rel_name
+        if candidate.exists():
+            violations.append(
+                DependencyViolation(
+                    source=candidate,
+                    rule="repo-no-dvc-artifacts",
+                    package=rel_name,
+                )
+            )
     return violations
 
 
@@ -232,6 +290,11 @@ def test_pyproject_has_no_forbidden_direct_dependencies() -> None:
     assert check_direct_dependencies(PYPROJECT_PATH) == []
 
 
+@pytest.mark.architecture
+def test_repository_has_no_dvc_artifacts() -> None:
+    assert check_no_dvc_repo_artifacts(REPO_ROOT) == []
+
+
 # ---------------------------------------------------------------------------
 # Negative fixtures (and transitive-dependency allowance test)
 # ---------------------------------------------------------------------------
@@ -247,6 +310,27 @@ def test_lockfile_detects_langchain_mcp_adapters(tmp_path: Path) -> None:
     violations = check_uv_lock_packages(lock)
     assert len(violations) == 1
     assert violations[0].rule == "lockfile-no-langchain-mcp-adapters"
+
+
+@pytest.mark.architecture
+def test_lockfile_and_pyproject_detect_external_shap(tmp_path: Path) -> None:
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        'version = 1\n\n[[package]]\nname = "shap"\nversion = "0.46.0"\n',
+        encoding="utf-8",
+    )
+    lock_violations = check_uv_lock_packages(lock)
+    assert len(lock_violations) == 1
+    assert lock_violations[0].rule == "lockfile-no-external-shap"
+
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = ["shap>=0.46"]\n',
+        encoding="utf-8",
+    )
+    direct_violations = check_direct_dependencies(pyproject)
+    assert len(direct_violations) == 1
+    assert direct_violations[0].rule == "direct-no-external-shap"
 
 
 @pytest.mark.architecture
@@ -323,3 +407,38 @@ def test_transitive_orm_and_postgres_in_lockfile_are_allowed(tmp_path: Path) -> 
     )
     assert check_uv_lock_packages(lock) == []
     assert check_direct_dependencies(pyproject) == []
+
+
+@pytest.mark.architecture
+@pytest.mark.parametrize("dvc_pkg", ["dvc", "dvc-data", "dvc-s3", "dvc-http"])
+def test_lockfile_and_pyproject_detect_dvc_packages(tmp_path: Path, dvc_pkg: str) -> None:
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        f'version = 1\n\n[[package]]\nname = "{dvc_pkg}"\nversion = "3.50.0"\n',
+        encoding="utf-8",
+    )
+    lock_violations = check_uv_lock_packages(lock)
+    assert len(lock_violations) == 1
+    assert lock_violations[0].rule == "lockfile-no-dvc"
+
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        f'[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = ["{dvc_pkg}>=3.0"]\n',
+        encoding="utf-8",
+    )
+    direct_violations = check_direct_dependencies(pyproject)
+    assert len(direct_violations) == 1
+    assert direct_violations[0].rule == "direct-no-dvc"
+
+
+@pytest.mark.architecture
+@pytest.mark.parametrize("artifact", [".dvc", "dvc.yaml", "dvc.lock", ".dvcignore"])
+def test_repo_dvc_artifact_detector_catches_violations(tmp_path: Path, artifact: str) -> None:
+    target = tmp_path / artifact
+    if artifact == ".dvc":
+        target.mkdir()
+    else:
+        target.write_text("# dvc artifact\n", encoding="utf-8")
+    violations = check_no_dvc_repo_artifacts(tmp_path)
+    assert len(violations) == 1
+    assert violations[0].rule == "repo-no-dvc-artifacts"

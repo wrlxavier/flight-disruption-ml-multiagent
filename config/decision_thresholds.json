@@ -1,0 +1,123 @@
+{
+  "calibration_source": "2025_oof_walk_forward_folds_02_to_12",
+  "calibrator_method": "platt",
+  "cost_unit": "dimensionless_relative_cost_units",
+  "holdout_rows_accessed": 0,
+  "levels": {
+    "non_postponable_commitment": {
+      "cost_fn": 19.0,
+      "cost_fp": 1.0,
+      "fn_to_fp_ratio": 19.0,
+      "rationale": "Board meetings, contract closings, keynotes, and legal or regulatory deadlines cannot be rescheduled. Missing a severe arrival delay (> 60 min) carries a 19x relative operational cost over a false-alarm triage check (t* = 0.05). On 2025 calibrated out-of-fold predictions this captures >40% of severe disruptions proactively at T-2 h while still discarding ~89% of flights at zero LLM cost and maintaining precision more than 2x above the 5% Bayes break-even rate.",
+      "sensitivity_candidates": [
+        {
+          "cost_fn": 14.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 14.0,
+          "is_selected": false,
+          "threshold": 0.06666666666666667
+        },
+        {
+          "cost_fn": 19.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 19.0,
+          "is_selected": true,
+          "threshold": 0.05
+        },
+        {
+          "cost_fn": 24.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 24.0,
+          "is_selected": false,
+          "threshold": 0.04
+        },
+        {
+          "cost_fn": 29.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 29.0,
+          "is_selected": false,
+          "threshold": 0.03333333333333333
+        }
+      ],
+      "threshold": 0.05
+    },
+    "routine": {
+      "cost_fn": 4.0,
+      "cost_fp": 1.0,
+      "fn_to_fp_ratio": 4.0,
+      "rationale": "Routine corporate trips have flexible schedules or postponable meetings. False alarms create traveler alert fatigue and consume Concierge and LLM capacity unnecessarily, so missing a severe arrival delay (> 60 min) is assigned a conservative 4x relative operational cost (t* = 0.20). On 2025 calibrated out-of-fold predictions this discards >99% of flights at zero LLM cost while delivering ~35% alert precision (>12x lift over the 2.79% base rate).",
+      "sensitivity_candidates": [
+        {
+          "cost_fn": 3.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 3.0,
+          "is_selected": false,
+          "threshold": 0.25
+        },
+        {
+          "cost_fn": 4.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 4.0,
+          "is_selected": true,
+          "threshold": 0.2
+        },
+        {
+          "cost_fn": 5.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 5.0,
+          "is_selected": false,
+          "threshold": 0.16666666666666666
+        },
+        {
+          "cost_fn": 7.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 7.0,
+          "is_selected": false,
+          "threshold": 0.125
+        }
+      ],
+      "threshold": 0.2
+    },
+    "tight_connection": {
+      "cost_fn": 9.0,
+      "cost_fp": 1.0,
+      "fn_to_fp_ratio": 9.0,
+      "rationale": "Itineraries with a tight onward connection risk missed downstream legs, forced re-accommodation, or unplanned overnight stays when arrival delay exceeds 60 minutes. Assigning a 9x relative false-negative cost (t* = 0.10) doubles recall relative to routine trips while discarding ~96.8% of flights at zero LLM cost and keeping alert volume (~3.2%) within the operational 5% triage queue budget.",
+      "sensitivity_candidates": [
+        {
+          "cost_fn": 7.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 7.0,
+          "is_selected": false,
+          "threshold": 0.125
+        },
+        {
+          "cost_fn": 9.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 9.0,
+          "is_selected": true,
+          "threshold": 0.1
+        },
+        {
+          "cost_fn": 12.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 12.0,
+          "is_selected": false,
+          "threshold": 0.07692307692307693
+        },
+        {
+          "cost_fn": 15.0,
+          "cost_fp": 1.0,
+          "fn_to_fp_ratio": 15.0,
+          "is_selected": false,
+          "threshold": 0.0625
+        }
+      ],
+      "threshold": 0.1
+    }
+  },
+  "policy_rationale": "Asymmetric Bayes decision thresholds t* = C_FP / (C_FP + C_FN) calibrated strictly on 2025 walk-forward Platt-calibrated out-of-fold predictions (Folds 02..12, 701,949 flights, 334 active BRT days, 0 holdout rows). Costs C_FP and C_FN are normalized in dimensionless relative operational cost units (C_FP = 1.0 unit of false-alarm triage and notification friction; C_FN = relative multiple for missing a severe >60 min arrival delay) and do not represent audited monetary BRL (R$) amounts or savings. Higher trip criticality monotonically increases C_FN / C_FP (4:1 -> 9:1 -> 19:1) and strictly lowers t* (0.20 -> 0.10 -> 0.05), trading zero-LLM gating savings against proactive disruption recall.",
+  "policy_version": "v1.0.0",
+  "schema_version": 1,
+  "target_column": "y_sev60"
+}
