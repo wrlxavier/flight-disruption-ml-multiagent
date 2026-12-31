@@ -14,6 +14,9 @@ MILESTONES_PATH = REPO_ROOT / "MILESTONES.md"
 EVALUATION_PATH = REPO_ROOT / "docs" / "EVALUATION.md"
 PERFORMANCE_PATH = REPO_ROOT / "docs" / "PERFORMANCE.md"
 TREESHAP_BENCHMARK_REPORT_PATH = REPO_ROOT / "docs" / "reports" / "treeshap_benchmark_m1_11.json"
+CHAMPION_REGISTRATION_REPORT_PATH = (
+    REPO_ROOT / "docs" / "reports" / "champion_registration_m1_12.json"
+)
 
 
 @pytest.mark.architecture
@@ -115,3 +118,31 @@ def test_treeshap_interpretability_disclosures_and_benchmark_report_committed() 
     assert report["latencies"]["booster_with_contrib"]["p95_ms"] < 25.0
     assert report["latencies"]["serving_with_contrib"]["p95_ms"] < 25.0
     assert report["slo_passed"] is True
+
+
+@pytest.mark.architecture
+def test_champion_registration_boundary_decision_and_report_committed() -> None:
+    assert EVALUATION_PATH.exists(), "docs/EVALUATION.md must be committed."
+    assert CHAMPION_REGISTRATION_REPORT_PATH.exists(), (
+        "docs/reports/champion_registration_m1_12.json must be committed."
+    )
+
+    eval_lower = EVALUATION_PATH.read_text(encoding="utf-8").lower()
+    assert "2023\u20132024" in eval_lower or "2023-2024" in eval_lower
+    assert "frozenestimator" in eval_lower
+    assert "build_2025_2026_boundary_purge_spec" in eval_lower
+    assert "flight-disruption-t2h" in eval_lower
+    assert "765,274" in eval_lower
+    assert "1,497,642" in eval_lower
+
+    report = json.loads(CHAMPION_REGISTRATION_REPORT_PATH.read_text(encoding="utf-8"))
+    assert report["holdout_rows_accessed"] == 0
+    assert report["promoted"] is True
+    assert report["registry_policy"] == "aliases_only_no_stages"
+    assert report["training_split"]["rows"] == 1_497_642
+    assert report["training_split"]["arrivals_in_2025_or_later"] == 0
+    assert report["calibration_split"]["rows"] == 765_274
+    assert report["calibration_split"]["arrivals_in_2026_or_later"] == 0
+    assert report["promotion_gates"]["passed"] is True
+    assert report["bounds_and_monotonicity"]["passed"] is True
+    assert report["reloaded_latency_ms"]["p95_ms"] < 25.0

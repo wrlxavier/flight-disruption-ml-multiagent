@@ -8,6 +8,22 @@ forbidden-caller namespaces.
 
 from __future__ import annotations
 
+from flight_ml.infrastructure.ml.champion_bundle import (
+    ATOMIC_BUNDLE_SCHEMA_VERSION,
+    BOOSTER_ARTIFACT_FILENAME,
+    CALIBRATOR_ARTIFACT_FILENAME,
+    DATA_MANIFEST_ARTIFACT_FILENAME,
+    ENCODER_ARTIFACT_FILENAME,
+    FEATURE_LIST_ARTIFACT_FILENAME,
+    METADATA_ARTIFACT_FILENAME,
+    REQUIRED_BUNDLE_FILENAMES,
+    AtomicChampionBundle,
+    AtomicChampionMetadata,
+    AtomicChampionPyFuncWrapper,
+    ServingCategoricalEncoder,
+    ServingScoreCalibrator,
+    SingleFlightPrediction,
+)
 from flight_ml.infrastructure.ml.treeshap import (
     DEFAULT_ADDITIVITY_TOLERANCE,
     DEFAULT_SERVING_NUM_THREADS,
@@ -22,11 +38,25 @@ from flight_ml.infrastructure.ml.treeshap import (
 )
 
 __all__ = [
+    "ATOMIC_BUNDLE_SCHEMA_VERSION",
+    "BOOSTER_ARTIFACT_FILENAME",
+    "CALIBRATOR_ARTIFACT_FILENAME",
+    "DATA_MANIFEST_ARTIFACT_FILENAME",
     "DEFAULT_ADDITIVITY_TOLERANCE",
     "DEFAULT_SERVING_NUM_THREADS",
     "DEFAULT_TOP_K_DRIVERS",
+    "ENCODER_ARTIFACT_FILENAME",
+    "FEATURE_LIST_ARTIFACT_FILENAME",
+    "METADATA_ARTIFACT_FILENAME",
+    "REQUIRED_BUNDLE_FILENAMES",
     "TREESHAP_CONTRIBUTION_SCALE",
     "TREESHAP_INTERPRETATION_DISCLAIMER",
+    "AtomicChampionBundle",
+    "AtomicChampionMetadata",
+    "AtomicChampionPyFuncWrapper",
+    "ServingCategoricalEncoder",
+    "ServingScoreCalibrator",
+    "SingleFlightPrediction",
     "TreeShapAdditivityReport",
     "TreeShapExplainer",
     "TreeShapExplanation",

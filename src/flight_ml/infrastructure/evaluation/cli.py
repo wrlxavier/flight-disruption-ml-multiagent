@@ -37,6 +37,15 @@ from flight_ml.infrastructure.evaluation.calibration import (
     load_calibration_config,
     run_walk_forward_calibration_study,
 )
+from flight_ml.infrastructure.evaluation.champion_promotion import (
+    DEFAULT_CHAMPION_EXPERIMENT_NAME,
+    DEFAULT_CHAMPION_REPORT_REL_PATH,
+    DEFAULT_LAST_CHAMPION_RUN_FILENAME,
+    DEFAULT_PROMOTION_LATENCY_SAMPLES,
+    DEFAULT_PROMOTION_LATENCY_WARMUP,
+    PromotionGateConfig,
+    run_champion_registration_from_processed,
+)
 from flight_ml.infrastructure.evaluation.lag_sensitivity import (
     DEFAULT_UNTUNED_LGBM_NUM_BOOST_ROUND,
     DEFAULT_UNTUNED_LGBM_SEED,
@@ -60,7 +69,12 @@ from flight_ml.infrastructure.evaluation.treeshap_benchmark import (
     DEFAULT_BENCHMARK_WARMUP,
     run_treeshap_latency_benchmark_from_processed,
 )
-from flight_ml.infrastructure.mlops.mlflow_tracking import resolve_default_tracking_uri
+from flight_ml.infrastructure.mlops.mlflow_tracking import (
+    Mlflow3SqliteTracker,
+    resolve_default_model_name,
+    resolve_default_tracking_uri,
+)
+from flight_ml.infrastructure.mlops.model_registry import rollback_champion
 
 _STEP_CHOICES: dict[str, FeatureStep] = {
     "step1": FeatureStep.STEP_1_SCHEDULE_HISTORY,
@@ -572,6 +586,159 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="as_json",
         help="Emit the benchmark report JSON to stdout.",
     )
+
+    reg_parser = subparsers.add_parser(
+        "register-champion",
+        help=(
+            "Fit the 2023-2024 booster and 2025 boundary-purged FrozenEstimator "
+            "calibrator, register atomically as @challenger with lineage tags, "
+            "run automated promotion gates, and promote @champion."
+        ),
+    )
+    reg_parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen Step 3 model config JSON "
+            f"(default: <repo-root>/{DEFAULT_STEP3_CONFIG_REL_PATH})."
+        ),
+    )
+    reg_parser.add_argument(
+        "--calibration-config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen calibration config JSON "
+            f"(default: <repo-root>/{DEFAULT_CALIBRATION_CONFIG_REL_PATH})."
+        ),
+    )
+    reg_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed feature matrices dir (default: <repo-root>/data/processed).",
+    )
+    reg_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    reg_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    reg_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    reg_parser.add_argument(
+        "--model-name",
+        type=str,
+        default=None,
+        help="Registered model name (default: MLFLOW_MODEL_NAME or flight-disruption-t2h).",
+    )
+    reg_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_CHAMPION_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_CHAMPION_EXPERIMENT_NAME}).",
+    )
+    reg_parser.add_argument(
+        "--latency-samples",
+        type=int,
+        default=DEFAULT_PROMOTION_LATENCY_SAMPLES,
+        help=(
+            "Single-flight samples timed on reloaded @challenger "
+            f"(default: {DEFAULT_PROMOTION_LATENCY_SAMPLES})."
+        ),
+    )
+    reg_parser.add_argument(
+        "--latency-warmup",
+        type=int,
+        default=DEFAULT_PROMOTION_LATENCY_WARMUP,
+        help=(
+            "Warmup iterations before latency timing "
+            f"(default: {DEFAULT_PROMOTION_LATENCY_WARMUP})."
+        ),
+    )
+    reg_parser.add_argument(
+        "--skip-pytest-leakage",
+        action="store_true",
+        help="Skip invoking `pytest -m leakage` subprocess during gate evaluation (diagnostics).",
+    )
+    reg_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist aggregated champion governance JSON "
+            f"(default: <repo-root>/{DEFAULT_CHAMPION_REPORT_REL_PATH})."
+        ),
+    )
+    reg_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing the aggregated champion governance report JSON.",
+    )
+    reg_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the governance report JSON to stdout.",
+    )
+
+    rb_parser = subparsers.add_parser(
+        "rollback-champion",
+        help=(
+            "Roll back the @champion alias to the previous registered version "
+            "(aliases only; stages are never used)."
+        ),
+    )
+    rb_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    rb_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    rb_parser.add_argument(
+        "--model-name",
+        type=str,
+        default=None,
+        help="Registered model name (default: MLFLOW_MODEL_NAME or flight-disruption-t2h).",
+    )
+    rb_parser.add_argument(
+        "--to-version",
+        type=str,
+        default=None,
+        help=(
+            "Explicit version number to reassign @champion to "
+            "(default: promotion.previous_champion_version tag)."
+        ),
+    )
+    rb_parser.add_argument(
+        "--reason",
+        type=str,
+        default="cli_rollback",
+        help="Audit reason recorded on the rolled-back model version tags.",
+    )
+    rb_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit rollback result JSON to stdout.",
+    )
     return parser
 
 
@@ -887,7 +1054,125 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if output_report_path is not None:
                     print(f"\nAggregated benchmark report: {output_report_path}")
             return 0 if bench_report.slo_passed else 1
-    except (DataManifestError, DomainError, FileNotFoundError, RuntimeError, ValueError) as exc:
+
+        if args.command == "register-champion":
+            config_path = (
+                args.config.resolve()
+                if args.config is not None
+                else repo_root / DEFAULT_STEP3_CONFIG_REL_PATH
+            )
+            cal_config_path = (
+                args.calibration_config.resolve()
+                if args.calibration_config is not None
+                else repo_root / DEFAULT_CALIBRATION_CONFIG_REL_PATH
+            )
+            processed_dir = (
+                args.processed_dir.resolve()
+                if args.processed_dir is not None
+                else repo_root / "data" / "processed"
+            )
+            manifest_path = (
+                args.manifest.resolve()
+                if args.manifest is not None
+                else repo_root / DEFAULT_MANIFEST_REL_PATH
+            )
+            tracking_uri = (
+                str(args.tracking_uri)
+                if args.tracking_uri is not None
+                else resolve_default_tracking_uri(repo_root=repo_root)
+            )
+            model_name = (
+                str(args.model_name)
+                if args.model_name is not None
+                else resolve_default_model_name(repo_root=repo_root)
+            )
+            output_report_path = None
+            if not args.no_write_report:
+                output_report_path = (
+                    args.output_report.resolve()
+                    if args.output_report is not None
+                    else repo_root / DEFAULT_CHAMPION_REPORT_REL_PATH
+                )
+
+            model_cfg = load_step3_model_config(config_path)
+            cal_cfg = load_calibration_config(cal_config_path)
+            gate_cfg = PromotionGateConfig(
+                latency_sample_count=int(args.latency_samples),
+                latency_warmup_count=int(args.latency_warmup),
+                run_pytest_leakage_suite=not bool(args.skip_pytest_leakage),
+            )
+            reg_report = run_champion_registration_from_processed(
+                processed_dir,
+                model_config=model_cfg,
+                calibration_config=cal_cfg,
+                repo_root=repo_root,
+                manifest_path=manifest_path,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                model_name=model_name,
+                experiment_name=str(args.experiment),
+                gate_config=gate_cfg,
+                output_report_path=output_report_path,
+                output_runtime_path=processed_dir / DEFAULT_LAST_CHAMPION_RUN_FILENAME,
+            )
+            if args.as_json:
+                print(json.dumps(reg_report.to_governance_dict(), indent=2, sort_keys=True))
+            else:
+                print(reg_report.format_text())
+                if output_report_path is not None:
+                    print(f"\nGovernance report JSON:      {output_report_path}")
+                print(
+                    f"Runtime provenance JSON:     "
+                    f"{processed_dir / DEFAULT_LAST_CHAMPION_RUN_FILENAME}"
+                )
+            return 0 if reg_report.promoted else 1
+
+        if args.command == "rollback-champion":
+            tracking_uri = (
+                str(args.tracking_uri)
+                if args.tracking_uri is not None
+                else resolve_default_tracking_uri(repo_root=repo_root)
+            )
+            model_name = (
+                str(args.model_name)
+                if args.model_name is not None
+                else resolve_default_model_name(repo_root=repo_root)
+            )
+            tracker = Mlflow3SqliteTracker(
+                tracking_uri,
+                base_dir=repo_root,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+            )
+            rb_result = rollback_champion(
+                tracker=tracker,
+                model_name=model_name,
+                target_version=args.to_version,
+                reason=str(args.reason),
+            )
+            if args.as_json:
+                print(json.dumps(rb_result.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(
+                    f"Rolled back models:/{rb_result.model_name}@champion: "
+                    f"v{rb_result.previous_active_version} -> "
+                    f"v{rb_result.rolled_back_to_version} "
+                    f"(registry={rb_result.verified_feature_registry_version}, "
+                    f"calibrator={rb_result.verified_calibrator_method}, "
+                    f"reason={rb_result.reason})"
+                )
+            return 0
+    except (
+        DataManifestError,
+        DomainError,
+        FileNotFoundError,
+        LookupError,
+        RuntimeError,
+        ValueError,
+    ) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
