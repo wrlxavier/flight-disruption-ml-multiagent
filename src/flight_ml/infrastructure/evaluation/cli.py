@@ -46,6 +46,14 @@ from flight_ml.infrastructure.evaluation.champion_promotion import (
     PromotionGateConfig,
     run_champion_registration_from_processed,
 )
+from flight_ml.infrastructure.evaluation.holdout_evaluation import (
+    DEFAULT_HOLDOUT_EXPERIMENT_NAME,
+    DEFAULT_HOLDOUT_REPORT_REL_PATH,
+    DEFAULT_HOLDOUT_SCORING_CHUNK_SIZE,
+    DEFAULT_HOLDOUT_SCORING_THREADS,
+    DEFAULT_LAST_HOLDOUT_RUN_FILENAME,
+    run_blind_holdout_evaluation_from_interim,
+)
 from flight_ml.infrastructure.evaluation.lag_sensitivity import (
     DEFAULT_UNTUNED_LGBM_NUM_BOOST_ROUND,
     DEFAULT_UNTUNED_LGBM_SEED,
@@ -836,6 +844,121 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="as_json",
         help="Emit the deterministic threshold report JSON to stdout.",
     )
+
+    ho_parser = subparsers.add_parser(
+        "evaluate-holdout",
+        help=(
+            "Run the one-shot blind Jan-Oct/2026 holdout evaluation on the frozen "
+            "@champion model (requires explicit --confirm-final-evaluation)."
+        ),
+    )
+    ho_parser.add_argument(
+        "--confirm-final-evaluation",
+        action="store_true",
+        help=(
+            "Explicitly confirm reading the blind Jan-Oct/2026 holdout outcomes "
+            "(required; fails closed when omitted)."
+        ),
+    )
+    ho_parser.add_argument(
+        "--interim-dir",
+        type=Path,
+        default=None,
+        help="Directory containing interim Parquet files (default: <repo-root>/data/interim).",
+    )
+    ho_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Processed artifacts dir for local run audit JSON "
+            "(default: <repo-root>/data/processed)."
+        ),
+    )
+    ho_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    ho_parser.add_argument(
+        "--policy",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen decision thresholds config JSON "
+            f"(default: <repo-root>/{DEFAULT_DECISION_THRESHOLDS_REL_PATH})."
+        ),
+    )
+    ho_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    ho_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    ho_parser.add_argument(
+        "--model-name",
+        type=str,
+        default=None,
+        help="Registered model name (default: MLFLOW_MODEL_NAME or flight-disruption-t2h).",
+    )
+    ho_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_HOLDOUT_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_HOLDOUT_EXPERIMENT_NAME}).",
+    )
+    ho_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist aggregated holdout evaluation JSON "
+            f"(default: <repo-root>/{DEFAULT_HOLDOUT_REPORT_REL_PATH})."
+        ),
+    )
+    ho_parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=DEFAULT_HOLDOUT_SCORING_CHUNK_SIZE,
+        help=f"Row chunk size for scoring (default: {DEFAULT_HOLDOUT_SCORING_CHUNK_SIZE}).",
+    )
+    ho_parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=DEFAULT_HOLDOUT_SCORING_THREADS,
+        help=f"CPU threads for LightGBM scoring (default: {DEFAULT_HOLDOUT_SCORING_THREADS}).",
+    )
+    ho_parser.add_argument(
+        "--fail-on-rerun",
+        action="store_true",
+        help=(
+            "Exit non-zero before touching holdout data if this champion version "
+            "was already evaluated."
+        ),
+    )
+    ho_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing the aggregated holdout report JSON.",
+    )
+    ho_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Skip logging the evaluation run to MLflow (still loads @champion and checks ledger).",
+    )
+    ho_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the aggregated holdout evaluation report JSON to stdout.",
+    )
     return parser
 
 
@@ -1300,6 +1423,45 @@ def main(argv: Sequence[str] | None = None) -> int:
                     )
                 if thr_result.mlflow_run_id is not None:
                     print(f"MLflow run ID:               {thr_result.mlflow_run_id}")
+            return 0
+
+        if args.command == "evaluate-holdout":
+            ho_result = run_blind_holdout_evaluation_from_interim(
+                repo_root=repo_root,
+                confirm_final_evaluation=bool(args.confirm_final_evaluation),
+                interim_dir=args.interim_dir,
+                processed_dir=args.processed_dir,
+                manifest_path=args.manifest,
+                policy_path=args.policy,
+                tracking_uri=args.tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                model_name=args.model_name,
+                experiment_name=str(args.experiment),
+                output_report_path=args.output_report,
+                write_report=not bool(args.no_write_report),
+                write_last_run=True,
+                log_to_mlflow=not bool(args.no_mlflow),
+                fail_on_rerun=bool(args.fail_on_rerun),
+                chunk_size=int(args.chunk_size),
+                num_threads=int(args.num_threads),
+            )
+            if args.as_json:
+                print(json.dumps(ho_result.report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(ho_result.report.format_text())
+                if ho_result.report_path is not None:
+                    print(f"\nAggregated holdout report:   {ho_result.report_path}")
+                if ho_result.last_run_path is not None:
+                    print(
+                        f"Runtime provenance JSON:     "
+                        f"{ho_result.last_run_path.parent / DEFAULT_LAST_HOLDOUT_RUN_FILENAME}"
+                    )
+                if ho_result.report.governance.mlflow_run_id is not None:
+                    print(
+                        f"MLflow run ID:               {ho_result.report.governance.mlflow_run_id}"
+                    )
             return 0
     except (
         DataManifestError,
