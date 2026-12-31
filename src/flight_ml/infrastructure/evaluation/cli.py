@@ -61,6 +61,12 @@ from flight_ml.infrastructure.evaluation.rolling_origin import (
     RollingOriginConfig,
     run_rolling_origin_from_processed,
 )
+from flight_ml.infrastructure.evaluation.threshold_tuning import (
+    DEFAULT_LAST_THRESHOLDS_RUN_FILENAME,
+    DEFAULT_THRESHOLDS_EXPERIMENT_NAME,
+    DEFAULT_THRESHOLDS_REPORT_REL_PATH,
+    run_threshold_evaluation_from_processed,
+)
 from flight_ml.infrastructure.evaluation.treeshap_benchmark import (
     DEFAULT_BENCHMARK_REPORT_REL_PATH,
     DEFAULT_BENCHMARK_SAMPLES,
@@ -69,6 +75,7 @@ from flight_ml.infrastructure.evaluation.treeshap_benchmark import (
     DEFAULT_BENCHMARK_WARMUP,
     run_treeshap_latency_benchmark_from_processed,
 )
+from flight_ml.infrastructure.ml.threshold_policy import DEFAULT_DECISION_THRESHOLDS_REL_PATH
 from flight_ml.infrastructure.mlops.mlflow_tracking import (
     Mlflow3SqliteTracker,
     resolve_default_model_name,
@@ -739,6 +746,96 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="as_json",
         help="Emit rollback result JSON to stdout.",
     )
+
+    thr_parser = subparsers.add_parser(
+        "thresholds",
+        help=(
+            "Evaluate the versioned criticality threshold policy and sensitivity "
+            "tables strictly on 2025 calibrated OOF predictions (zero 2026 rows)."
+        ),
+    )
+    thr_parser.add_argument(
+        "--policy",
+        type=Path,
+        default=None,
+        help=(
+            "Versioned decision thresholds config JSON "
+            f"(default: <repo-root>/{DEFAULT_DECISION_THRESHOLDS_REL_PATH})."
+        ),
+    )
+    thr_parser.add_argument(
+        "--oof-parquet",
+        type=Path,
+        default=None,
+        help=(
+            "2025 calibrated OOF predictions Parquet "
+            f"(default: <repo-root>/data/processed/{DEFAULT_CALIBRATED_OOF_FILENAME})."
+        ),
+    )
+    thr_parser.add_argument(
+        "--calibration-config",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen calibration config JSON "
+            f"(default: <repo-root>/{DEFAULT_CALIBRATION_CONFIG_REL_PATH})."
+        ),
+    )
+    thr_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed artifacts dir (default: <repo-root>/data/processed).",
+    )
+    thr_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    thr_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    thr_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    thr_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_THRESHOLDS_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_THRESHOLDS_EXPERIMENT_NAME}).",
+    )
+    thr_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist deterministic aggregated threshold report JSON "
+            f"(default: <repo-root>/{DEFAULT_THRESHOLDS_REPORT_REL_PATH})."
+        ),
+    )
+    thr_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing deterministic threshold report JSON.",
+    )
+    thr_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Run threshold evaluation without writing to MLflow (diagnostics only).",
+    )
+    thr_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the deterministic threshold report JSON to stdout.",
+    )
     return parser
 
 
@@ -1164,6 +1261,45 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"calibrator={rb_result.verified_calibrator_method}, "
                     f"reason={rb_result.reason})"
                 )
+            return 0
+
+        if args.command == "thresholds":
+            tracking_uri = None
+            if not args.no_mlflow:
+                tracking_uri = (
+                    str(args.tracking_uri)
+                    if args.tracking_uri is not None
+                    else resolve_default_tracking_uri(repo_root=repo_root)
+                )
+            thr_result = run_threshold_evaluation_from_processed(
+                repo_root=repo_root,
+                policy_path=args.policy,
+                oof_parquet_path=args.oof_parquet,
+                calibration_config_path=args.calibration_config,
+                processed_dir=args.processed_dir,
+                manifest_path=args.manifest,
+                output_report_path=args.output_report,
+                write_report=not bool(args.no_write_report),
+                write_last_run=True,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                experiment_name=str(args.experiment),
+            )
+            if args.as_json:
+                print(json.dumps(thr_result.report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(thr_result.report.format_text())
+                if thr_result.report_path is not None:
+                    print(f"\nGovernance report JSON:      {thr_result.report_path}")
+                if thr_result.last_run_path is not None:
+                    print(
+                        f"Runtime provenance JSON:     "
+                        f"{thr_result.last_run_path.parent / DEFAULT_LAST_THRESHOLDS_RUN_FILENAME}"
+                    )
+                if thr_result.mlflow_run_id is not None:
+                    print(f"MLflow run ID:               {thr_result.mlflow_run_id}")
             return 0
     except (
         DataManifestError,

@@ -358,9 +358,70 @@ To eliminate both distribution mismatch and `2025/2026` boundary leakage before 
 
 ---
 
-## 5. Criticality Decision Thresholds (`M1-13` — Planned)
+## 5. Criticality Decision Thresholds (`M1-13`)
 
-*To be populated in `M1-13` ($t^* = C_{FP} / (C_{FP} + C_{FN})$ sensitivity and operational alert rates on 2025 calibrated out-of-fold predictions).*
+Under Bayes decision theory for asymmetric false-positive cost $C_{FP} > 0$ and false-negative cost $C_{FN} > 0$, the optimal probability gate for triggering proactive Duty of Care intervention at $T-2\text{ h}$ is:
+
+$$t^*(\text{criticality}) = \frac{C_{FP}}{C_{FP} + C_{FN}} = \frac{1}{1 + C_{FN} / C_{FP}}$$
+
+Flights with $P_{\text{calibrated}} < t^*$ are terminated immediately at **zero LLM cost** (`discarded`), while flights with $P_{\text{calibrated}} \ge t^*$ proceed into the Layer 3 operational triage workflow (`alerted`).
+
+- **Versioned configuration:** Frozen in [`config/decision_thresholds.json`](../config/decision_thresholds.json) (`policy_version = "v1.0.0"`, `schema_version = 1`, canonical SHA-256 `6e15b4024d6f9af43927b13cf42fe13a0b3be2616acf393c0b1e18952622cbec`), validated by framework-free domain invariants (`VersionedThresholdPolicy` / `CriticalityThresholdPolicy` in [`src/flight_ml/domain/criticality.py`](../src/flight_ml/domain/criticality.py)) and loaded on the serving path via [`src/flight_ml/infrastructure/ml/threshold_policy.py`](../src/flight_ml/infrastructure/ml/threshold_policy.py).
+- **2025 calibrated OOF provenance only (`0` 2026 holdout rows):** All threshold operating points and sensitivity tables are measured **exclusively** on the strictly forward-calibrated 2025 out-of-fold predictions produced by `M1-10` (`data/processed/oof_step3_calibrated_2025.parquet`, Folds `02..12`, `2025-02` .. `2025-12` BRT, **`701,949` flights**, **`19,596` `y_sev60` positives = `2.7917%` prevalence**, **`334` active BRT days**, `calibrator = platt`). Fold `01` (`2025-01`, initial calibration fit window) and the entire `2026` blind holdout are structurally excluded and fail-closed rejected by `threshold_tuning.py` and the Holdout Firewall.
+- **Compliance disclosure (dimensionless relative cost units):** Because `t*` depends only on the relative ratio $C_{FN} / C_{FP}$ (and per [`docs/SCOPE.md`](SCOPE.md) / [`NOTICE.md`](../NOTICE.md), the platform does not claim audited financial savings in BRL), $C_{FP}$ is normalized to **`1.0` dimensionless relative cost unit** of false-alarm triage and notification friction, and $C_{FN}$ represents the relative operational multiple of missing a severe `> 60 min` arrival delay.
+- **Reproducible command:** `make evaluate-thresholds` (`uv run python -m flight_ml.infrastructure.evaluation.cli thresholds`), persisting the deterministic aggregated report [`docs/reports/decision_thresholds_2025.json`](reports/decision_thresholds_2025.json) (zero row-level data) and logging parameters, metrics, and lineage artifacts to local MLflow 3 SQLite (`experiment = "m1-13-decision-thresholds"`).
+
+### 5.1 Selected Cost Ratios & Written Operational Rationale (`v1.0.0`)
+
+Higher trip criticality monotonically increases $C_{FN} / C_{FP}$ (`4:1` $\to$ `9:1` $\to$ `19:1`) and strictly lowers $t^*$ (**`0.2000 > 0.1000 > 0.0500`**, asserted by both domain invariants and unit tests):
+
+| Criticality Level (`rank`) | `C_FP` | `C_FN` | Ratio (`C_FN:C_FP`) | Optimal `t*` | Written Operational Rationale |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **`routine`** (`1`) | `1.0` | `4.0` | `4:1` | **`0.2000`** | Routine corporate trips have flexible schedules or postponable meetings. False alarms cause traveler alert fatigue and unnecessary Concierge/LLM spend; a conservative `4x` relative miss penalty discards `>99%` of flights at zero LLM cost while keeping alert precision at `34.81%` (`12.47x` lift over base rate). |
+| **`tight_connection`** (`2`) | `1.0` | `9.0` | `9:1` | **`0.1000`** | Itineraries with a tight onward connection risk missed downstream legs, forced re-accommodation, or unplanned overnight stays when arrival delay exceeds `60 min`. A `9x` relative miss penalty more than doubles recall vs. routine trips (`22.44%`) while discarding `96.80%` at zero LLM cost and keeping alert volume (`3.20%`) within the 5% triage queue regime. |
+| **`non_postponable_commitment`** (`3`) | `1.0` | `19.0` | `19:1` | **`0.0500`** | Board meetings, contract closings, keynotes, and legal/regulatory deadlines cannot be rescheduled. A `19x` relative miss penalty justifies early proactive contingency planning (`t* = 0.05`), capturing `40.83%` of severe delays at $T-2\text{ h}$ while still discarding `89.02%` at zero LLM cost and maintaining `10.38%` precision (`>2x` the `5.0%` Bayes break-even rate). |
+
+### 5.2 2025 Out-of-Fold Operational Performance by Criticality Level (`701,949` Flights, `334` BRT Days)
+
+| Criticality Level | `t*` | Share Discarded (Zero LLM) | Precision (`Lift`) | Recall | F1 | Alerts / Day (Mean · Med · P90 · Max) | Alerts / 1k Flights | Bayes Cost Reduction vs. Trivial |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`routine`** | `0.2000` | **`99.17%`** | **`34.81%`** (`12.47x`) | **`10.34%`** | `15.94%` | **`17.4`** (`3.0` · `19.0` · `973`) | `8.3` | **`+5.50%`** *(vs. never-alert)* |
+| **`tight_connection`** | `0.1000` | **`96.80%`** | **`19.59%`** (`7.02x`) | **`22.44%`** | `20.92%` | **`67.2`** (`19.5` · `144.8` · `1,485`) | `32.0` | **`+12.20%`** *(vs. never-alert)* |
+| **`non_postponable_commitment`** | `0.0500` | **`89.02%`** | **`10.38%`** (`3.72x`) | **`40.83%`** | `16.55%` | **`230.8`** (`125.5` · `518.2` · `1,803`) | `109.8` | **`+22.27%`** *(vs. never-alert)* |
+
+- **National VRA volume vs. corporate portfolio scaling:** `Alerts / Day` measures applying a single criticality level across the **entire Brazilian domestic commercial network** (`2,101.6` operated flights/day mean, `58.7` severe delays/day). `Alerts / 1k Flights` (`8.3`, `32.0`, `109.8`) scales directly to any B2B corporate TMC portfolio size.
+- **Quiet-day vs. crisis-day behavior (`ex-December` vs. `2025-12`):** Daily alert volume is strongly right-skewed (median `3.0`, `19.5`, `125.5` vs. mean `17.4`, `67.2`, `230.8`). Across the 10-month ex-December window (`2025-02..2025-11`, `635,622` flights, `303` BRT days, `2.42%` base rate), the gate discards **`99.58%`** / **`97.89%`** / **`91.29%`** while still reducing Bayes expected cost across every level (`+1.92%` / `+6.21%` / `+14.46%`; precision `28.95%` / `16.41%` / `8.82%`, recall `4.98%` / `14.31%` / `31.72%`, alerts/day `8.7` / `44.3` / `182.8`). During the `2025-12` disruption surge (`6.33%` base rate), calibrated probabilities automatically expand proactive recall to **`29.99%`** / **`52.23%`** / **`74.20%`** (precision `39.69%` / `24.32%` / `14.36%`) without manual threshold intervention.
+
+### 5.3 Cost-Ratio Sensitivity Tables (`4` Ratios per Level, 2025 Calibrated OOF)
+
+Selected operating points are marked with **`*`**. All ratios are evaluated on the identical `701,949`-flight, `334`-day 2025 calibrated OOF dataset (`0` 2026 rows):
+
+#### `routine` Sensitivity Table
+
+| `C_FP : C_FN` | `t*` | Share Discarded | Precision (`Lift`) | Recall | Alerts / Day (Mean · Med · P90) | Alerts / 1k Flights | Bayes Cost Reduction vs. Trivial |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1 : 3` | `0.2500` | `99.50%` | `41.40%` (`14.83x`) | `7.36%` | `10.4` (`1.0` · `11.0`) | `5.0` | `+3.89%` |
+| **`1 : 4` `*`** | **`0.2000`** | **`99.17%`** | **`34.81%` (`12.47x`)** | **`10.34%`** | **`17.4` (`3.0` · `19.0`)** | **`8.3`** | **`+5.50%`** |
+| `1 : 5` | `0.1667` | `98.79%` | `30.21%` (`10.82x`) | `13.11%` | `25.5` (`4.0` · `32.7`) | `12.1` | `+7.06%` |
+| `1 : 7` | `0.1250` | `97.87%` | `23.62%` (`8.46x`) | `17.98%` | `44.7` (`10.0` · `82.7`) | `21.3` | `+9.68%` |
+
+#### `tight_connection` Sensitivity Table
+
+| `C_FP : C_FN` | `t*` | Share Discarded | Precision (`Lift`) | Recall | Alerts / Day (Mean · Med · P90) | Alerts / 1k Flights | Bayes Cost Reduction vs. Trivial |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1 : 7` | `0.1250` | `97.87%` | `23.62%` (`8.46x`) | `17.98%` | `44.7` (`10.0` · `82.7`) | `21.3` | `+9.68%` |
+| **`1 : 9` `*`** | **`0.1000`** | **`96.80%`** | **`19.59%` (`7.02x`)** | **`22.44%`** | **`67.2` (`19.5` · `144.8`)** | **`32.0`** | **`+12.20%`** |
+| `1 : 12` | `0.0769` | `94.90%` | `15.57%` (`5.58x`) | `28.42%` | `107.1` (`37.0` · `250.3`) | `51.0` | `+15.58%` |
+| `1 : 15` | `0.0625` | `92.63%` | `12.81%` (`4.59x`) | `33.80%` | `154.9` (`70.0` · `355.7`) | `73.7` | `+18.46%` |
+
+#### `non_postponable_commitment` Sensitivity Table
+
+| `C_FP : C_FN` | `t*` | Share Discarded | Precision (`Lift`) | Recall | Alerts / Day (Mean · Med · P90) | Alerts / 1k Flights | Bayes Cost Reduction vs. Trivial |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1 : 14` | `0.0667` | `93.43%` | `13.64%` (`4.89x`) | `32.08%` | `138.0` (`57.5` · `318.4`) | `65.7` | `+17.57%` |
+| **`1 : 19` `*`** | **`0.0500`** | **`89.02%`** | **`10.38%` (`3.72x`)** | **`40.83%`** | **`230.8` (`125.5` · `518.2`)** | **`109.8`** | **`+22.27%`** |
+| `1 : 24` | `0.0400` | `83.78%` | `8.38%` (`3.00x`) | `48.71%` | `340.9` (`229.5` · `725.0`) | `162.2` | `+26.53%` |
+| `1 : 29` | `0.0333` | `77.99%` | `7.09%` (`2.54x`) | `55.92%` | `462.6` (`359.5` · `921.7`) | `220.1` | `+30.66%` |
 
 ---
 

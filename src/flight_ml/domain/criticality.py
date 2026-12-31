@@ -15,12 +15,15 @@ monotonicity invariants.
 
 from __future__ import annotations
 
+import hashlib
 import itertools
+import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
+from typing import Any
 
 from flight_ml.domain.errors import (
     InvalidCostError,
@@ -339,3 +342,406 @@ class CriticalityThresholdPolicy:
                 f"criticality must be a TripCriticality; got {type(criticality).__name__}."
             )
         return self.thresholds[criticality]
+
+
+THRESHOLD_POLICY_SCHEMA_VERSION: int = 1
+DEFAULT_THRESHOLD_COST_UNIT: str = "dimensionless_relative_cost_units"
+MIN_SENSITIVITY_RATIOS_PER_LEVEL: int = 3
+
+
+def _validate_non_empty_text(value: Any, *, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise InvalidThresholdPolicyError(
+            f"{field_name} must be a non-empty string; got {value!r}."
+        )
+    return value.strip()
+
+
+@dataclass(frozen=True, slots=True)
+class ThresholdLevelConfig:
+    """Versioned threshold specification, rationale, and sensitivity grid for one criticality."""
+
+    threshold: DecisionThreshold
+    rationale: str
+    sensitivity_candidates: tuple[CostParameters, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.threshold, DecisionThreshold):
+            raise InvalidThresholdPolicyError(
+                f"threshold must be a DecisionThreshold; got {type(self.threshold).__name__}."
+            )
+        cleaned_rationale = _validate_non_empty_text(
+            self.rationale,
+            field_name=f"levels[{self.threshold.criticality.value}].rationale",
+        )
+        raw_candidates: Any = self.sensitivity_candidates
+        if not isinstance(raw_candidates, Sequence) or isinstance(raw_candidates, (str, bytes)):
+            raise InvalidThresholdPolicyError(
+                "sensitivity_candidates must be a sequence of CostParameters."
+            )
+        candidates: tuple[CostParameters, ...] = tuple(raw_candidates)
+        if len(candidates) < MIN_SENSITIVITY_RATIOS_PER_LEVEL:
+            raise InvalidThresholdPolicyError(
+                f"sensitivity_candidates for {self.threshold.criticality.value!r} must contain "
+                f"at least {MIN_SENSITIVITY_RATIOS_PER_LEVEL} cost ratios; got {len(candidates)}."
+            )
+        for idx, cand in enumerate(candidates):
+            if not isinstance(cand, CostParameters):
+                raise InvalidCostError(
+                    f"sensitivity_candidates[{idx}] must be a CostParameters; "
+                    f"got {type(cand).__name__}."
+                )
+
+        # Require strictly increasing C_FN / C_FP ratios (strictly decreasing t*).
+        for prev_cand, next_cand in itertools.pairwise(candidates):
+            if not (next_cand.optimal_threshold < prev_cand.optimal_threshold):
+                raise InvalidThresholdPolicyError(
+                    f"sensitivity_candidates for {self.threshold.criticality.value!r} must have "
+                    "strictly distinct, monotonically increasing C_FN/C_FP ratios "
+                    f"(strictly decreasing t*); got t*={prev_cand.optimal_threshold:.6f} "
+                    f"followed by t*={next_cand.optimal_threshold:.6f}."
+                )
+
+        selected_t = self.threshold.threshold
+        if not any(
+            math.isclose(cand.optimal_threshold, selected_t, rel_tol=1e-12, abs_tol=1e-15)
+            for cand in candidates
+        ):
+            raise InvalidThresholdPolicyError(
+                f"sensitivity_candidates for {self.threshold.criticality.value!r} must include "
+                f"the selected cost ratio (t*={selected_t:.6f})."
+            )
+
+        object.__setattr__(self, "rationale", cleaned_rationale)
+        object.__setattr__(self, "sensitivity_candidates", candidates)
+
+    @property
+    def criticality(self) -> TripCriticality:
+        """Bound trip criticality level."""
+        return self.threshold.criticality
+
+    @property
+    def cost_fp(self) -> float:
+        """False-positive cost ``C_FP``."""
+        return self.threshold.cost_fp
+
+    @property
+    def cost_fn(self) -> float:
+        """False-negative cost ``C_FN``."""
+        return self.threshold.cost_fn
+
+    @property
+    def fn_to_fp_ratio(self) -> float:
+        """Dimensionless ratio ``C_FN / C_FP``."""
+        return self.threshold.costs.fn_to_fp_ratio
+
+    @property
+    def optimal_threshold(self) -> float:
+        """Optimal Bayes decision threshold ``t* = C_FP / (C_FP + C_FN)``."""
+        return self.threshold.threshold
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this level configuration into a deterministic JSON-safe dictionary."""
+        selected_t = self.threshold.threshold
+        return {
+            "cost_fp": self.cost_fp,
+            "cost_fn": self.cost_fn,
+            "fn_to_fp_ratio": self.fn_to_fp_ratio,
+            "threshold": selected_t,
+            "rationale": self.rationale,
+            "sensitivity_candidates": [
+                {
+                    "cost_fp": cand.cost_fp,
+                    "cost_fn": cand.cost_fn,
+                    "fn_to_fp_ratio": cand.fn_to_fp_ratio,
+                    "threshold": cand.optimal_threshold,
+                    "is_selected": math.isclose(
+                        cand.optimal_threshold,
+                        selected_t,
+                        rel_tol=1e-12,
+                        abs_tol=1e-15,
+                    ),
+                }
+                for cand in self.sensitivity_candidates
+            ],
+        }
+
+    @classmethod
+    def from_dict(
+        cls,
+        criticality: TripCriticality,
+        payload: Mapping[str, Any],
+    ) -> ThresholdLevelConfig:
+        """Parse and strictly validate a level entry from a decoded JSON mapping."""
+        if not isinstance(criticality, TripCriticality):
+            raise InvalidCriticalityError(
+                f"criticality must be a TripCriticality; got {type(criticality).__name__}."
+            )
+        if not isinstance(payload, Mapping):
+            raise InvalidThresholdPolicyError(
+                f"Level config for {criticality.value!r} must be a mapping."
+            )
+        if "cost_fp" not in payload or "cost_fn" not in payload:
+            raise InvalidCostError(
+                f"Level config for {criticality.value!r} must define both 'cost_fp' and 'cost_fn'."
+            )
+        costs = CostParameters(cost_fp=payload["cost_fp"], cost_fn=payload["cost_fn"])
+        if "threshold" in payload:
+            decision = DecisionThreshold(
+                criticality=criticality,
+                costs=costs,
+                threshold=payload["threshold"],
+            )
+        else:
+            decision = DecisionThreshold(
+                criticality=criticality,
+                costs=costs,
+                threshold=costs.optimal_threshold,
+            )
+
+        raw_candidates = payload.get("sensitivity_candidates")
+        if not isinstance(raw_candidates, Sequence) or isinstance(raw_candidates, (str, bytes)):
+            raise InvalidThresholdPolicyError(
+                f"Level config for {criticality.value!r} must provide 'sensitivity_candidates'."
+            )
+        parsed_candidates: list[CostParameters] = []
+        for idx, item in enumerate(raw_candidates):
+            if not isinstance(item, Mapping):
+                raise InvalidThresholdPolicyError(
+                    f"sensitivity_candidates[{idx}] for {criticality.value!r} must be a mapping."
+                )
+            if "cost_fp" not in item or "cost_fn" not in item:
+                raise InvalidCostError(
+                    f"sensitivity_candidates[{idx}] for {criticality.value!r} must define "
+                    "'cost_fp' and 'cost_fn'."
+                )
+            cand_costs = CostParameters(cost_fp=item["cost_fp"], cost_fn=item["cost_fn"])
+            if "threshold" in item:
+                # Validate declared threshold against formula so tampered JSON fails closed.
+                DecisionThreshold(
+                    criticality=criticality,
+                    costs=cand_costs,
+                    threshold=item["threshold"],
+                )
+            parsed_candidates.append(cand_costs)
+
+        return cls(
+            threshold=decision,
+            rationale=payload.get("rationale"),  # type: ignore[arg-type]
+            sensitivity_candidates=tuple(parsed_candidates),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class VersionedThresholdPolicy:
+    """Versioned, rationale-backed criticality threshold policy (framework-free, zero I/O).
+
+    Wraps :class:`CriticalityThresholdPolicy` so every loaded configuration is
+    guaranteed to:
+    1. Cover 100% of :data:`CRITICALITY_ORDER`.
+    2. Satisfy ``t* = C_FP / (C_FP + C_FN)`` with strictly positive costs.
+    3. Satisfy strict monotonicity: higher criticality yields strictly lower ``t*``.
+    4. Carry a written rationale and ``>= 3`` sensitivity ratios per level.
+    """
+
+    schema_version: int
+    policy_version: str
+    cost_unit: str
+    target_column: str
+    calibrator_method: str
+    calibration_source: str
+    policy_rationale: str
+    levels: Mapping[TripCriticality, ThresholdLevelConfig]
+    policy: CriticalityThresholdPolicy
+
+    def __post_init__(self) -> None:
+        if isinstance(self.schema_version, bool) or self.schema_version != (
+            THRESHOLD_POLICY_SCHEMA_VERSION
+        ):
+            raise InvalidThresholdPolicyError(
+                f"Unsupported threshold policy schema_version {self.schema_version!r}; "
+                f"expected {THRESHOLD_POLICY_SCHEMA_VERSION}."
+            )
+        cleaned_version = _validate_non_empty_text(self.policy_version, field_name="policy_version")
+        cleaned_unit = _validate_non_empty_text(self.cost_unit, field_name="cost_unit")
+        cleaned_target = _validate_non_empty_text(self.target_column, field_name="target_column")
+        cleaned_cal = _validate_non_empty_text(
+            self.calibrator_method, field_name="calibrator_method"
+        )
+        cleaned_source = _validate_non_empty_text(
+            self.calibration_source, field_name="calibration_source"
+        )
+        cleaned_rationale = _validate_non_empty_text(
+            self.policy_rationale, field_name="policy_rationale"
+        )
+
+        if not isinstance(self.levels, Mapping):
+            raise InvalidThresholdPolicyError(
+                f"levels must be a Mapping; got {type(self.levels).__name__}."
+            )
+        expected_levels = set(CRITICALITY_ORDER)
+        provided_levels = set(self.levels.keys())
+        missing = [level.value for level in CRITICALITY_ORDER if level not in provided_levels]
+        if missing:
+            raise InvalidThresholdPolicyError(
+                f"Versioned threshold policy is missing criticality level(s): {', '.join(missing)}."
+            )
+        extra = [repr(key) for key in provided_levels if key not in expected_levels]
+        if extra:
+            raise InvalidThresholdPolicyError(
+                f"Versioned threshold policy contains invalid criticality key(s): "
+                f"{', '.join(extra)}."
+            )
+
+        normalized_levels: dict[TripCriticality, ThresholdLevelConfig] = {}
+        thresholds_map: dict[TripCriticality, DecisionThreshold] = {}
+        for level in CRITICALITY_ORDER:
+            spec = self.levels[level]
+            if not isinstance(spec, ThresholdLevelConfig):
+                raise InvalidThresholdPolicyError(
+                    f"Level entry for {level.value!r} must be a ThresholdLevelConfig; "
+                    f"got {type(spec).__name__}."
+                )
+            if spec.criticality is not level:
+                raise InvalidThresholdPolicyError(
+                    f"Level entry mismatch: key is {level.value!r} but "
+                    f"ThresholdLevelConfig.criticality is {spec.criticality.value!r}."
+                )
+            normalized_levels[level] = spec
+            thresholds_map[level] = spec.threshold
+
+        validated_policy = CriticalityThresholdPolicy(thresholds=thresholds_map)
+        if not isinstance(self.policy, CriticalityThresholdPolicy) or (
+            self.policy != validated_policy
+        ):
+            raise InvalidThresholdPolicyError(
+                "VersionedThresholdPolicy.policy must match the validated levels mapping."
+            )
+
+        object.__setattr__(self, "policy_version", cleaned_version)
+        object.__setattr__(self, "cost_unit", cleaned_unit)
+        object.__setattr__(self, "target_column", cleaned_target)
+        object.__setattr__(self, "calibrator_method", cleaned_cal)
+        object.__setattr__(self, "calibration_source", cleaned_source)
+        object.__setattr__(self, "policy_rationale", cleaned_rationale)
+        object.__setattr__(self, "levels", MappingProxyType(normalized_levels))
+        object.__setattr__(self, "policy", validated_policy)
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        policy_version: str,
+        target_column: str,
+        calibrator_method: str,
+        calibration_source: str,
+        policy_rationale: str,
+        levels: Mapping[TripCriticality, ThresholdLevelConfig],
+        cost_unit: str = DEFAULT_THRESHOLD_COST_UNIT,
+        schema_version: int = THRESHOLD_POLICY_SCHEMA_VERSION,
+    ) -> VersionedThresholdPolicy:
+        """Construct a validated :class:`VersionedThresholdPolicy` from level configs."""
+        if not isinstance(levels, Mapping):
+            raise InvalidThresholdPolicyError(
+                f"levels must be a Mapping; got {type(levels).__name__}."
+            )
+        missing = [level.value for level in CRITICALITY_ORDER if level not in levels]
+        if missing:
+            raise InvalidThresholdPolicyError(
+                f"Versioned threshold policy is missing criticality level(s): {', '.join(missing)}."
+            )
+        extra = [repr(k) for k in levels if k not in CRITICALITY_ORDER]
+        if extra:
+            raise InvalidThresholdPolicyError(
+                f"Versioned threshold policy contains invalid criticality key(s): "
+                f"{', '.join(extra)}."
+            )
+        thresholds: dict[TripCriticality, DecisionThreshold] = {}
+        for level in CRITICALITY_ORDER:
+            entry = levels[level]
+            if not isinstance(entry, ThresholdLevelConfig):
+                raise InvalidThresholdPolicyError(
+                    f"Level entry for {level.value!r} must be a ThresholdLevelConfig; "
+                    f"got {type(entry).__name__}."
+                )
+            thresholds[level] = entry.threshold
+        policy = CriticalityThresholdPolicy(thresholds=thresholds)
+        return cls(
+            schema_version=schema_version,
+            policy_version=policy_version,
+            cost_unit=cost_unit,
+            target_column=target_column,
+            calibrator_method=calibrator_method,
+            calibration_source=calibration_source,
+            policy_rationale=policy_rationale,
+            levels=levels,
+            policy=policy,
+        )
+
+    def for_criticality(self, criticality: TripCriticality) -> DecisionThreshold:
+        """Return the :class:`DecisionThreshold` configured for ``criticality``."""
+        return self.policy.for_criticality(criticality)
+
+    def level_config(self, criticality: TripCriticality) -> ThresholdLevelConfig:
+        """Return the full :class:`ThresholdLevelConfig` for ``criticality``."""
+        if not isinstance(criticality, TripCriticality):
+            raise InvalidCriticalityError(
+                f"criticality must be a TripCriticality; got {type(criticality).__name__}."
+            )
+        return self.levels[criticality]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the policy to a deterministic JSON-safe dictionary."""
+        return {
+            "schema_version": self.schema_version,
+            "policy_version": self.policy_version,
+            "cost_unit": self.cost_unit,
+            "target_column": self.target_column,
+            "calibrator_method": self.calibrator_method,
+            "calibration_source": self.calibration_source,
+            "holdout_rows_accessed": 0,
+            "policy_rationale": self.policy_rationale,
+            "levels": {level.value: self.levels[level].to_dict() for level in CRITICALITY_ORDER},
+        }
+
+    def canonical_sha256(self) -> str:
+        """Return the SHA-256 hex digest of the canonical JSON policy representation."""
+        canonical = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> VersionedThresholdPolicy:
+        """Parse and validate a :class:`VersionedThresholdPolicy` from a JSON mapping."""
+        if not isinstance(payload, Mapping):
+            raise InvalidThresholdPolicyError("Threshold policy payload must be a JSON object.")
+
+        holdout_rows = payload.get("holdout_rows_accessed", 0)
+        if isinstance(holdout_rows, bool) or holdout_rows != 0:
+            raise InvalidThresholdPolicyError(
+                "Threshold policy must never be tuned on 2026 holdout data; "
+                f"got holdout_rows_accessed={holdout_rows!r}."
+            )
+
+        raw_levels = payload.get("levels")
+        if not isinstance(raw_levels, Mapping):
+            raise InvalidThresholdPolicyError("Threshold policy must contain a 'levels' object.")
+
+        parsed_levels: dict[TripCriticality, ThresholdLevelConfig] = {}
+        for raw_key, raw_entry in raw_levels.items():
+            level = TripCriticality.from_str(raw_key)
+            if level in parsed_levels:
+                raise InvalidThresholdPolicyError(
+                    f"Duplicate criticality level {level.value!r} in threshold policy."
+                )
+            parsed_levels[level] = ThresholdLevelConfig.from_dict(level, raw_entry)
+
+        return cls.create(
+            schema_version=payload.get("schema_version"),  # type: ignore[arg-type]
+            policy_version=payload.get("policy_version"),  # type: ignore[arg-type]
+            cost_unit=payload.get("cost_unit", DEFAULT_THRESHOLD_COST_UNIT),
+            target_column=payload.get("target_column"),  # type: ignore[arg-type]
+            calibrator_method=payload.get("calibrator_method"),  # type: ignore[arg-type]
+            calibration_source=payload.get("calibration_source"),  # type: ignore[arg-type]
+            policy_rationale=payload.get("policy_rationale"),  # type: ignore[arg-type]
+            levels=parsed_levels,
+        )

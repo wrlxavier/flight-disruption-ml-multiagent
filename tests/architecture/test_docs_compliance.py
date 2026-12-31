@@ -17,6 +17,8 @@ TREESHAP_BENCHMARK_REPORT_PATH = REPO_ROOT / "docs" / "reports" / "treeshap_benc
 CHAMPION_REGISTRATION_REPORT_PATH = (
     REPO_ROOT / "docs" / "reports" / "champion_registration_m1_12.json"
 )
+DECISION_THRESHOLDS_CONFIG_PATH = REPO_ROOT / "config" / "decision_thresholds.json"
+DECISION_THRESHOLDS_REPORT_PATH = REPO_ROOT / "docs" / "reports" / "decision_thresholds_2025.json"
 
 
 @pytest.mark.architecture
@@ -146,3 +148,49 @@ def test_champion_registration_boundary_decision_and_report_committed() -> None:
     assert report["promotion_gates"]["passed"] is True
     assert report["bounds_and_monotonicity"]["passed"] is True
     assert report["reloaded_latency_ms"]["p95_ms"] < 25.0
+
+
+@pytest.mark.architecture
+def test_decision_thresholds_config_report_and_docs_committed() -> None:
+    assert EVALUATION_PATH.exists(), "docs/EVALUATION.md must be committed."
+    assert DECISION_THRESHOLDS_CONFIG_PATH.exists(), (
+        "config/decision_thresholds.json must be committed."
+    )
+    assert DECISION_THRESHOLDS_REPORT_PATH.exists(), (
+        "docs/reports/decision_thresholds_2025.json must be committed."
+    )
+
+    from flight_ml.domain import CRITICALITY_ORDER, MIN_SENSITIVITY_RATIOS_PER_LEVEL
+    from flight_ml.infrastructure.ml.threshold_policy import load_versioned_threshold_policy
+
+    policy = load_versioned_threshold_policy(DECISION_THRESHOLDS_CONFIG_PATH)
+    report = json.loads(DECISION_THRESHOLDS_REPORT_PATH.read_text(encoding="utf-8"))
+
+    assert report["holdout_rows_accessed"] == 0
+    assert report["monotonicity_verified"] is True
+    assert report["policy_version"] == policy.policy_version
+    assert report["policy_sha256"] == policy.canonical_sha256()
+    assert report["cost_unit"] == "dimensionless_relative_cost_units"
+    assert report["evaluated_rows"] == 701_949
+    assert report["active_brt_days"] == 334
+
+    prev_t = 1.0
+    for level in CRITICALITY_ORDER:
+        lvl_report = report["levels"][level.value]
+        sel = lvl_report["selected"]
+        assert sel["threshold"] < prev_t
+        prev_t = sel["threshold"]
+        assert len(lvl_report["sensitivity_table"]) >= MIN_SENSITIVITY_RATIOS_PER_LEVEL
+        assert lvl_report["rationale"].strip()
+        for key in ("share_discarded", "precision", "recall", "alerts_per_day_mean"):
+            assert key in sel
+
+    eval_lower = EVALUATION_PATH.read_text(encoding="utf-8").lower()
+    assert "## 5. criticality decision thresholds (`m1-13`)" in eval_lower
+    assert "config/decision_thresholds.json" in eval_lower
+    assert "docs/reports/decision_thresholds_2025.json" in eval_lower
+    assert "dimensionless relative cost" in eval_lower
+    assert "sensitivity table" in eval_lower
+    assert "99.17%" in eval_lower
+    assert "96.80%" in eval_lower
+    assert "89.02%" in eval_lower

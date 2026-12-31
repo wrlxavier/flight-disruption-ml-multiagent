@@ -58,6 +58,7 @@ FORBIDDEN_CALLER_MODULE_SEGMENTS: frozenset[str] = frozenset(
         "hyperopt",
         "optuna",
         "rolling_origin",
+        "threshold_tuning",
         "train",
         "trainer",
         "training",
