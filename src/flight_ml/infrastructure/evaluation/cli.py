@@ -46,6 +46,12 @@ from flight_ml.infrastructure.evaluation.champion_promotion import (
     PromotionGateConfig,
     run_champion_registration_from_processed,
 )
+from flight_ml.infrastructure.evaluation.drift import (
+    DEFAULT_DRIFT_EXPERIMENT_NAME,
+    DEFAULT_DRIFT_REPORT_REL_PATH,
+    DEFAULT_LAST_DRIFT_RUN_FILENAME,
+    run_drift_governance_analysis_from_processed,
+)
 from flight_ml.infrastructure.evaluation.holdout_evaluation import (
     DEFAULT_HOLDOUT_EXPERIMENT_NAME,
     DEFAULT_HOLDOUT_REPORT_REL_PATH,
@@ -83,6 +89,7 @@ from flight_ml.infrastructure.evaluation.treeshap_benchmark import (
     DEFAULT_BENCHMARK_WARMUP,
     run_treeshap_latency_benchmark_from_processed,
 )
+from flight_ml.infrastructure.ml.drift_policy import DEFAULT_DRIFT_THRESHOLDS_REL_PATH
 from flight_ml.infrastructure.ml.threshold_policy import DEFAULT_DECISION_THRESHOLDS_REL_PATH
 from flight_ml.infrastructure.mlops.mlflow_tracking import (
     Mlflow3SqliteTracker,
@@ -959,6 +966,97 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="as_json",
         help="Emit the aggregated holdout evaluation report JSON to stdout.",
     )
+
+    drift_parser = subparsers.add_parser(
+        "drift",
+        help=(
+            "Compute 2024-2025 PSI, KS, prior shift, 27-day ANAC label-lag "
+            "reconciliation, and governance-only SBPA/PTB regime-shift reports "
+            "(zero 2026 holdout rows)."
+        ),
+    )
+    drift_parser.add_argument(
+        "--policy",
+        type=Path,
+        default=None,
+        help=(
+            "Pre-registered drift thresholds config JSON "
+            f"(default: <repo-root>/{DEFAULT_DRIFT_THRESHOLDS_REL_PATH})."
+        ),
+    )
+    drift_parser.add_argument(
+        "--threshold-policy",
+        type=Path,
+        default=None,
+        help=(
+            "Frozen decision thresholds config JSON for monthly gate alert rates "
+            f"(default: <repo-root>/{DEFAULT_DECISION_THRESHOLDS_REL_PATH})."
+        ),
+    )
+    drift_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help="Processed feature/OOF Parquet dir (default: <repo-root>/data/processed).",
+    )
+    drift_parser.add_argument(
+        "--interim-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Interim Parquet dir for scheduled/cancelled counts "
+            "(default: <repo-root>/data/interim)."
+        ),
+    )
+    drift_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help=f"Path to data/manifest.json (default: <repo-root>/{DEFAULT_MANIFEST_REL_PATH}).",
+    )
+    drift_parser.add_argument(
+        "--tracking-uri",
+        type=str,
+        default=None,
+        help="MLflow 3 SQLite tracking URI (default: MLFLOW_TRACKING_URI or sqlite:///mlflow.db).",
+    )
+    drift_parser.add_argument(
+        "--artifact-root",
+        type=Path,
+        default=None,
+        help="Optional MLflow local artifact root directory.",
+    )
+    drift_parser.add_argument(
+        "--experiment",
+        type=str,
+        default=DEFAULT_DRIFT_EXPERIMENT_NAME,
+        help=f"MLflow experiment name (default: {DEFAULT_DRIFT_EXPERIMENT_NAME}).",
+    )
+    drift_parser.add_argument(
+        "--output-report",
+        type=Path,
+        default=None,
+        help=(
+            "Path to persist deterministic aggregated drift governance JSON "
+            f"(default: <repo-root>/{DEFAULT_DRIFT_REPORT_REL_PATH})."
+        ),
+    )
+    drift_parser.add_argument(
+        "--no-write-report",
+        action="store_true",
+        help="Skip writing deterministic drift governance report JSON.",
+    )
+    drift_parser.add_argument(
+        "--no-mlflow",
+        action="store_true",
+        help="Run drift analysis without writing to MLflow (diagnostics only).",
+    )
+    drift_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the deterministic aggregated drift governance report JSON to stdout.",
+    )
     return parser
 
 
@@ -1462,6 +1560,45 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(
                         f"MLflow run ID:               {ho_result.report.governance.mlflow_run_id}"
                     )
+            return 0
+
+        if args.command == "drift":
+            tracking_uri = None
+            if not args.no_mlflow:
+                tracking_uri = (
+                    str(args.tracking_uri)
+                    if args.tracking_uri is not None
+                    else resolve_default_tracking_uri(repo_root=repo_root)
+                )
+            drift_result = run_drift_governance_analysis_from_processed(
+                repo_root=repo_root,
+                policy_path=args.policy,
+                processed_dir=args.processed_dir,
+                interim_dir=args.interim_dir,
+                manifest_path=args.manifest,
+                threshold_policy_path=args.threshold_policy,
+                output_report_path=args.output_report,
+                write_report=not bool(args.no_write_report),
+                write_last_run=True,
+                tracking_uri=tracking_uri,
+                artifact_root=(
+                    args.artifact_root.resolve() if args.artifact_root is not None else None
+                ),
+                experiment_name=str(args.experiment),
+            )
+            if args.as_json:
+                print(json.dumps(drift_result.report.to_dict(), indent=2, sort_keys=True))
+            else:
+                print(drift_result.report.format_text())
+                if drift_result.report_path is not None:
+                    print(f"\nAggregated drift report:     {drift_result.report_path}")
+                if drift_result.last_run_path is not None:
+                    print(
+                        f"Runtime provenance JSON:     "
+                        f"{drift_result.last_run_path.parent / DEFAULT_LAST_DRIFT_RUN_FILENAME}"
+                    )
+                if drift_result.mlflow_run_id is not None:
+                    print(f"MLflow run ID:               {drift_result.mlflow_run_id}")
             return 0
     except (
         DataManifestError,

@@ -431,6 +431,110 @@ Selected operating points are marked with **`*`**. All ratios are evaluated on t
 
 ---
 
-## 7. Historical Drift & Regime-Shift Governance (`M1-15` — Planned)
+## 7. Historical Drift & Regime-Shift Governance (`M1-15`)
 
-*To be populated in `M1-15` (PSI/KS, prior shift, 27-day ANAC label-lag reconciliation, `SBPA` May–Oct/2024 closure, and `PTB` Mar–Jun/2025 exit).*
+All drift alert thresholds, statistical binning rules, and 27-day ANAC label-lag reconciliation boundaries in **Sections 7.1–7.2** are written and frozen in [`config/drift_thresholds.json`](../config/drift_thresholds.json) (`policy_version = "v1.0.0"`, `holdout_rows_accessed = 0`) **before** running `make drift` over the `2023–2025` development population (`0` 2026 holdout rows accessed). Historical regime-shift case studies (`SBPA` closure in May–Oct/2024 and `PTB` suspension/revocation in Mar–Jun/2025) are documented **exclusively in governance reports and Tab 2 (`M4-07`)**, strictly outside the 2026 operational replay simulator.
+
+- **Reproducible command:** `make drift` (`uv run python -m flight_ml.infrastructure.evaluation.cli drift`), persisting the deterministic aggregated report [`docs/reports/drift_governance_2024_2025.json`](reports/drift_governance_2024_2025.json) (zero row-level data; `0` 2026 holdout rows) and logging parameters, metrics, lineage tags, and artifacts to local MLflow 3 SQLite (`experiment = "m1-15-drift-governance"`).
+
+### 7.1 Pre-Registered Drift Metrics & Alert Thresholds (`v1.0.0` — Written Before Run)
+
+All statistical primitives live in pure NumPy ([`src/flight_ml/infrastructure/evaluation/drift.py`](../src/flight_ml/infrastructure/evaluation/drift.py)) with domain policy validation in [`src/flight_ml/domain/drift.py`](../src/flight_ml/domain/drift.py):
+
+- **Population Stability Index (PSI):** $\text{PSI} = \sum_{b=1}^{B} (\tilde{q}_b - \tilde{p}_b) \ln(\tilde{q}_b / \tilde{p}_b)$ with symmetric floor clipping at $\epsilon = 10^{-6}$ followed by renormalization ($\sum_b \tilde{p}_b = \sum_b \tilde{q}_b = 1$), guaranteeing exact non-negativity ($\text{PSI} \ge 0$) and $\text{PSI}(P, P) = 0$ by Gibbs' inequality.
+  - *Continuous numeric features:* `10` reference-anchored quantile bins (`(-inf, e_1], (e_1, e_2], ..., (e_{M-1}, +inf)`) plus an explicit `__MISSING__` bucket whenever either window contains nulls.
+  - *Discrete / low-cardinality numeric features (`<= 10` distinct reference values, e.g., binary indicators `metar_missing`, `is_holiday_brt`, `origin_has_fog_mist`):* exact per-value discrete bins plus an explicit `__OUT_OF_SUPPORT__` bucket (preventing 1-bin quantile collapse).
+  - *Categorical features (`airline_icao`, `origin_icao`, `dest_icao`, `equipment_model`):* exact reference-category support plus explicit `__UNSEEN__` and `__MISSING__` buckets.
+- **Two-Sample Kolmogorov–Smirnov (KS) Statistic:** exact empirical CDF supremum $D_{n,m} = \sup_x |F_{\text{ref}}(x) - F_{\text{cur}}(x)|$ over finite non-null numeric values (with Stephens finite-sample asymptotic $p$-value logged strictly as a companion diagnostic). Because monthly sample sizes (`~65k` vs. `~750k–1.5M`) make microscopic shifts statistically significant ($p < 10^{-10}$), **KS alerting gates strictly on effect size $D$**, never $p$-value. KS is marked `N/A` (`null`) for unordered categorical features.
+- **Label Prior Shift (`y_sev60`, reconciled after 27-day lag):** reports absolute prevalence shift $\Delta \pi = \hat{\pi}_{\text{cur}} - \hat{\pi}_{\text{ref}}$, relative change $\Delta \pi / \hat{\pi}_{\text{ref}}$, Bayes log-odds shift $\Delta \text{logit}(\pi)$, two-proportion $z$-statistic / $p$-value, and 95% Wilson score confidence intervals.
+
+| Signal | Metric | `ok` | `warning` | `critical` | Availability / Lag |
+| --- | --- | --- | --- | --- | --- |
+| **Feature covariate drift** | Numeric / Categorical **PSI** (`n_bins=10`, `eps=1e-6`) | `< 0.10` | `[0.10, 0.25)` | `>= 0.25` | Immediate (`0 d`, $T-2\text{ h}$) |
+| **Feature covariate drift** | Numeric **KS $D$** (effect size) | `< 0.10` | `[0.10, 0.20)` | `>= 0.20` | Immediate (`0 d`, $T-2\text{ h}$) |
+| **Telemetry / METAR health** | `\|Δ missing_rate\|` | `< 0.02` (`2 pp`) | `[0.02, 0.05)` | `>= 0.05` (`5 pp`) | Immediate (`0 d`, $T-2\text{ h}$) |
+| **Predicted score drift** | OOS `raw_prob` / `calibrated_prob` **PSI** | `< 0.10` | `[0.10, 0.25)` | `>= 0.25` | Immediate (`0 d`, $T-2\text{ h}$) |
+| **Predicted score drift** | OOS `raw_prob` / `calibrated_prob` **KS $D$** | `< 0.05` | `[0.05, 0.10)` | `>= 0.10` | Immediate (`0 d`, $T-2\text{ h}$) |
+| **Prior shift (`y_sev60`)** | `\|Δπ\|` / `\|Δπ / π_ref\|` | Otherwise | `\|Δπ\| >= 0.005` or (`\|rel\| >= 0.20` & `\|Δπ\| >= 0.003`) | `\|Δπ\| >= 0.010` or (`\|rel\| >= 0.35` & `\|Δπ\| >= 0.005`) | **Delayed (`+27 d` ANAC lag)** |
+| **Reconciled calibration** | `\|mean(p_cal) - mean(y)\|` or monthly `ECE (Q10)` | `< 0.005` (both) | `>= 0.005` (either) | `>= 0.010` (either) | **Delayed (`+27 d` ANAC lag)** |
+| **Cancellation censoring** | `\|Δ cancel_rate\|` (`vra_scheduled`) | `< 0.010` (`1 pp`) | `[0.010, 0.025)` | `>= 0.025` (`2.5 pp`) | **Delayed (`+27 d` ANAC lag)** |
+| **Tracked entity shock** | Volume change / `Δ cancel_rate` (`SBPA`, `PTB`) | `> -25%` & `< +5 pp` | `(-50%, -25%]` or `[+5, +10) pp` | `<= -50%` or `>= +10 pp` | Schedule `0 d`; Outcomes `+27 d` |
+
+### 7.2 Delayed Reconciliation Architecture (`~27-Day` ANAC VRA Label Lag)
+
+Operational monitoring separates signals strictly by label-availability latency (`ANAC_VRA_PUBLICATION_LAG = 27 days`):
+
+1. **Immediate Layer (`0-day` lag, available at $T-2\text{ h}$):** All `77` input features (PSI, KS, missingness delta, unseen/disappeared categories) and OOS predicted risk scores (`raw_prob`, `calibrated_prob`, gate alert volumes at frozen $t^* \in \{0.20, 0.10, 0.05\}$). Catches sudden network disruptions, METAR outages, airport closures (`SBPA`), and airline exits (`PTB`) immediately without waiting for ANAC labels.
+2. **Delayed Reconciliation Layer (`+27-day` ANAC VRA label lag):** Authoritative binary outcomes (`y_sev60`, `y_sev45`, `y_del15`), realized prior shift, realized calibration bias / `ECE (Q10)` / Brier / BSS, and scheduled cancellation censoring rates become reconcilable strictly after ANAC publishes the monthly VRA archive:
+   - **Monthly-batch mode (`monthly_batch`, canonical ANAC cadence):** BRT cohort `YYYY-MM` closes at `next_month_start_brt` (`00:00 BRT` on day `1` of `M + 1`) and matures at `reconciliation_available_brt = next_month_start_brt + 27 days` (e.g., `2025-01` reconciles `2025-02-28 BRT`; `2025-03` reconciles `2025-04-28 BRT`; `2025-11` reconciles `2025-12-28 BRT`; `2025-12` reconciles `2026-01-28 BRT`).
+   - **Rolling-flight mode (`rolling_flight`, daily ledger):** Individual flight outcomes mature at `max(dep_sched_utc, arr_act_utc) + 27 days`, preventing severely delayed (`+48 h`) arrivals from reconciling prematurely.
+   - **Fail-closed pending state:** For any review instant `as_of_utc < reconciliation_available_utc`, the window is explicitly tagged `status = "pending_label_lag"` with `realized_metrics = null` — unmatured flights are never imputed as `y = 0` and never peeked early.
+
+### 7.3 Empirical 2024–2025 Population & Champion Monitoring Results
+
+Measured strictly over the `2023–2025` development population (`2,270,990` clean operated flights; `2,332,651` scheduled flights; **`0` 2026 holdout rows accessed**) by `make drift` against the pre-registered Section 7.1 thresholds (`config/drift_thresholds.json` `v1.0.0`, SHA-256 `18b9617f1bba2ad645dd932871dce0d70acec95291f1d685c91fdf716ece4f84`), persisted in [`docs/reports/drift_governance_2024_2025.json`](reports/drift_governance_2024_2025.json) and logged to MLflow 3 SQLite (`experiment = "m1-15-drift-governance"`):
+
+#### A. Period-Level Covariate, Prior-Shift & Cancellation-Censoring Summary (`77` Features)
+
+| Comparison | Operated Rows (`Ref -> Cur`) | Features (`OK / Warn / Crit`) | Max Feature PSI (`Feature`) | Max Feature KS (`Feature`) | `y_sev60` Prior Shift (`Ref -> Cur`, $\Delta$ / $\Delta\text{logit}$) | Cancellation Censoring (`Ref -> Cur`, $\Delta$) |
+| --- | ---: | :---: | ---: | ---: | ---: | ---: |
+| **2024 vs. 2023** *(pre-event baseline)* | `751,478 -> 750,083` | `69 / 4 / 4` | `3.9070` (`airline_cancel_rate_expanding`) | `0.3532` (`airline_sev60_rate_expanding`) | `3.05% -> 3.18%` (`+0.14 pp`, `+0.045`, `ok`) | `3.09% -> 3.01%` (`-0.08 pp`, `ok`) |
+| **2025 vs. 2023** *(pre-event baseline)* | `751,478 -> 769,429` | `59 / 11 / 7` | `6.5022` (`airline_sev60_rate_expanding`) | `0.5096` (`airline_cancel_rate_30d`) | `3.05% -> 2.79%` (`-0.26 pp`, `-0.093`, `ok`) | `3.09% -> 1.72%` (`-1.37 pp`, `warning`) |
+| **2025 vs. 2023–2024 Champion Train** | `1,497,642 -> 769,429` | **`65 / 7 / 5`** | `4.3014` (`airline_sev60_rate_expanding`) | `0.4536` (`airline_cancel_rate_30d`) | `3.12% -> 2.79%` (`-0.33 pp`, `-0.116`, `ok`) | `3.05% -> 1.72%` (`-1.33 pp`, `warning`) |
+
+- **Mechanistic link to `M1-09` (why Step 1 checkout failed while Step 3 held):** In `2025 vs. 2023–2024 Champion Train`, **`65 / 77` (`84.4%`) features remained `ok`**, including **`19 / 19` (`100%`) Step 3 METAR weather features** and **`17 / 20` Step 2 network-cascade features** (the only `3` Step 2 warnings were borderline `orig_arr_mean_delay_4h` KS `= 0.1010` and a `-2.58 pp` *reduction* in missingness on `airline_orig_arr_*_3h` due to higher 2025 flight density). Conversely, **`5 / 5` (`100%`) of the `critical` feature shifts** concentrated strictly inside **Step 1 airline historical-rate & volume features** (`airline_sev60_rate_expanding` PSI `4.30`, `airline_cancel_rate_expanding` PSI `3.10` / KS `0.333`, `airline_cancel_rate_30d` PSI `1.12` / KS `0.454`, `airline_clean_count_30d` PSI `1.09` / KS `0.302`, `airline_sev60_rate_30d` PSI `0.34`), driven by (1) a national halving of domestic cancellations (`3.05% -> 1.72%`, `-1.33 pp` `warning`), (2) cumulative variance narrowing of expanding rates from early-2023 cold-start into mature 2025, and (3) `PTB`'s permanent exit. This empirically explains why the static Step 1 checkout model suffered negative BSS (`-0.0082` / `-0.0061`) under 2024$\to$2025 regime shift while $T-2\text{ h}$ Step 2/3 features stayed stable.
+- **Seasonal calendar note:** In single-month monitoring windows against a full-year reference, cyclic day-of-year features (`dep_doy_sin`, `dep_doy_cos`, `days_to_nearest_holiday_brt`) deterministically span only 1/12 of the annual distribution (`PSI ~ 9.1–10.6`). The committed JSON report therefore exposes `non_calendar_*` counts alongside total feature counts so operational alerts focus on non-calendar operational shifts.
+
+#### B. Monthly 2025 Champion Monitoring, OOS Score Drift & 27-Day Delayed Reconciliation
+
+Every 2025 month is evaluated against the `2023–2024` champion training baseline (`3.1181%` `y_sev60`, `3.0475%` cancellation rate); score drift compares strictly out-of-sample calibrated probabilities (`oof_step3_calibrated_2025.parquet`) against expanding prior OOS months (`folds < m`):
+
+| Month (`BRT`) | Operated Rows | `airline_icao` PSI (`0 d`) | OOS Cal. Score PSI / KS (`0 d`) | Reconciled `y_sev60` (`+27 d`) | Prior Shift vs. Train (`Sev.`) | Cal. Bias (`+27 d`) | `ECE (Q10)` (`+27 d`) | Cancel Rate (`+27 d`) | ANAC Labels Available (`BRT`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `2025-01` | `67,480` | `0.0061` (`ok`) | — *(raw fold 1)* | `2.74%` | `-0.38 pp` (`ok`) | `-0.13 pp` | `0.00190` | `2.56%` | `2025-02-28` |
+| `2025-02` | `58,973` | `0.0046` (`ok`) | — *(cal. ref start)* | `3.85%` | `+0.73 pp` (`warning`) | `-0.64 pp` | `0.00661` | `2.56%` | `2025-03-28` |
+| `2025-03` | `62,760` | `0.0272` (`ok`) | `0.1345` / `0.1406` (`crit`) | `2.22%` | `-0.90 pp` (`warning`) | `+0.18 pp` | `0.00220` | `1.29%` | `2025-04-28` |
+| `2025-04` | `62,208` | **`0.2186`** (`warn`) | `0.0043` / `0.0173` (`ok`) | `2.71%` | `-0.41 pp` (`ok`) | `+0.18 pp` | `0.00342` | `1.75%` | `2025-05-28` |
+| `2025-05` | `64,591` | **`0.2188`** (`warn`) | `0.0682` / `0.1067` (`crit`) | `2.25%` | `-0.87 pp` (`warning`) | `-0.03 pp` | `0.00186` | `1.07%` | `2025-06-28` |
+| `2025-06` | `63,000` | **`0.2200`** (`warn`) | `0.0010` / `0.0105` (`ok`) | `2.20%` | `-0.91 pp` (`warning`) | `+0.44 pp` | `0.00474` | `1.56%` | `2025-07-28` |
+| `2025-07` | `66,591` | **`0.2232`** (`warn`) | `0.0264` / `0.0710` (`warn`) | `2.42%` | `-0.70 pp` (`warning`) | `+0.09 pp` | `0.00144` | `1.70%` | `2025-08-28` |
+| `2025-08` | `65,296` | **`0.2225`** (`warn`) | `0.1831` / `0.1677` (`crit`) | **`1.66%`** | **`-1.46 pp` (`critical`)** | `+0.30 pp` | `0.00309` | `1.20%` | `2025-09-28` |
+| `2025-09` | `63,938` | **`0.2303`** (`warn`) | `0.0705` / `0.1133` (`crit`) | `2.25%` | `-0.87 pp` (`warning`) | `-0.05 pp` | `0.00292` | `1.51%` | `2025-10-28` |
+| `2025-10` | `66,131` | **`0.2248`** (`warn`) | `0.0095` / `0.0391` (`ok`) | `2.26%` | `-0.85 pp` (`warning`) | `+0.25 pp` | `0.00265` | `1.38%` | `2025-11-28` |
+| `2025-11` | `62,134` | **`0.2275`** (`warn`) | `0.0068` / `0.0356` (`ok`) | `2.53%` | `-0.58 pp` (`warning`) | `+0.04 pp` | `0.00135` | `1.20%` | `2025-12-28` |
+| **`2025-12`** | `66,327` | **`0.2354`** (`warn`) | **`0.5965` / `0.3224` (`crit`)** | **`6.33%`** | **`+3.22 pp` (`critical`)** | `-0.63 pp` | `0.00711` | `2.82%` | **`2026-01-28`** |
+
+- **27-day label-lag operational snapshots (proven in `as_of_reconciliation_snapshots`):**
+  - **`2025-03-31 23:59:59 BRT` (close of `PTB` suspension month):** `2025-01..02` reconciled (`2/3` months); **`2025-03` strictly `pending_label_lag`** until `2025-04-28 BRT` (rolling-flight mode: `65,622` reconciled vs. `56,111` pending = `46.09%`).
+  - **`2025-12-31 23:59:59 BRT` (year-end):** `2025-01..11` reconciled (`11/12` months, `2025-11` matured `2025-12-28 BRT`), while **`2025-12` (`66,327` flights, `6.33%` disruption surge) remains strictly `pending_label_lag` until `2026-01-28 BRT`** (rolling-flight mode: `644,312` reconciled vs. `57,637` pending = `8.21%`). Crucially, the immediate `0-day` OOS score drift (`PSI = 0.5965`, `KS = 0.3224`, `critical`) flags the December surge **27 days before** ANAC publishes authoritative labels.
+
+### 7.4 Regime-Shift Governance Case Studies (`SBPA` 2024 & `PTB` 2025 — Governance Reports Only)
+
+> **Governance-Only Boundary:** Both case studies below are stamped `governance_report_only = true` and `excluded_from_replay_simulator = true`. They live exclusively in [`docs/reports/drift_governance_2024_2025.json`](reports/drift_governance_2024_2025.json), this section, and the `M4-07` MLOps Governance & Drift Lab tab — never in the 2026 operational replay simulator or hard-coded feature filters.
+
+#### A. Salgado Filho International Airport (`SBPA`, Porto Alegre) Flood Closure (`May–Oct/2024`)
+
+Comparing the May–Oct/2024 closure window against the identical seasonal May–Oct/2023 baseline:
+- **Aggregate `SBPA` collapse (`critical`):** operated flights dropped **`-95.4%`** (`28,329 -> 1,293`), scheduled flights fell **`-93.2%`** (`29,169 -> 1,994`), and the cancellation rate spiked **`+32.28 pp`** (`2.88% -> 35.16%`; `701` cancellations, concentrated in **`2024-05`** at **`64.92%`**, `681 / 1,049`).
+- **Four zero-operation months:** `2024-06`, `2024-07`, `2024-08`, and `2024-09` recorded **exact `0` scheduled and `0` operated flights (`-100.0%`)**, driving national `origin_icao` monthly PSI vs. `2023` from `0.060–0.082` (`ok`, Jan–Apr) to **`0.150` (`warning`, May)** and **`0.477–0.531` (`critical`, Jun–Sep)** before moderating to `0.175` (`warning`, Oct partial reopening) and `0.108–0.111` (Nov–Dec partial recovery at `-32.0%` / `-29.1%`). Seasonal May–Oct `origin_icao` / `dest_icao` PSI vs. May–Oct/2023 reached **`0.2233` / `0.2245` (`warning`)**.
+- **Post-reopening METAR & cold-start impact:** Upon reopening in `2024-10` and `2024-11`, `SBPA` `metar_missing` rose to **`11.35%`** and **`12.67%`** (vs. `3.72%–5.48%` pre-flood), while `route_clean_count_30d` restarted from cold-start Empirical-Bayes priors until 30-day rolling windows refilled.
+- **Regional diversion spillover (May–Oct/2024 vs. May–Oct/2023):**
+  - **`SBCO` (Canoas Air Force Base):** jumped from **`0`** operated flights in May–Oct/2023 to **`2,533` operated (`2,616` scheduled, `3.17%` cancelled)** — an emergency unseen commercial node entering the domestic network.
+  - **`SBCX` (Caxias do Sul):** surged **`+62.7%`** (`1,135 -> 1,847` operated; `13.80%` cancellation rate).
+  - **`SBFL` (Florianópolis):** expanded **`+11.9%`** (`13,181 -> 14,754` operated, `+1,573` flights).
+
+| Month (`2024`) | `SBPA` Scheduled | `SBPA` Cancelled (`Rate`) | `SBPA` Operated (`vs. 2023`) | National Operated Share | `SBPA` `metar_missing` | National `origin_icao` PSI (`vs. 2023`) | Shock Severity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| `2024-01..04` *(pre-flood range)* | `4,234–4,869` | `146–198` (`3.45%–4.09%`) | `4,088–4,656` (`-2.4%..+6.2%`) | `6.88%–7.54%` | `3.72%–5.48%` | `0.0600–0.0817` (`ok`) | `ok` |
+| **`2024-05`** *(flood onset)* | `1,049` | `681` (**`64.92%`**) | `368` (**`-92.3%`**) | `0.61%` | `1.09%` | `0.1502` (`warning`) | **`critical`** |
+| **`2024-06..09`** *(full closure, 4 mo.)* | `0` | `0` (`N/A`) | `0` (**`-100.0%`**) | `0.00%` | `N/A` | **`0.4771–0.5310`** (`critical`) | **`critical`** |
+| **`2024-10`** *(Oct 21 reopening)* | `945` | `20` (`2.12%`) | `925` (**`-79.3%`**) | `1.44%` | **`11.35%`** | `0.1746` (`warning`) | **`critical`** |
+| `2024-11..12` *(partial recovery)* | `3,213–3,396` | `52–63` (`1.53%–1.96%`) | `3,150–3,344` (`-32.0%..-29.1%`) | `5.15%–5.16%` | `6.49%–12.67%` | `0.1076–0.1109` (`warning`) | `warning` |
+
+#### B. Voepass Linhas Aéreas (`PTB`) Precautionary Suspension & AOC Revocation (`Mar–Jun/2025`)
+
+Comparing the Mar–Jun/2025 suspension/revocation window against the identical seasonal Mar–Jun/2024 baseline:
+- **Pre-suspension deterioration & total exit (`critical`):** `PTB` operated volume was already contracting `-25.6%` to `-42.4%` YoY (`warning`) from `2024-10` through `2025-02` while its severe-delay rate spiked to **`24.70%`** and cancellation rate climbed to **`12.50%`** in `2025-02`. Following ANAC's precautionary suspension on March 11, 2025, `2025-03` cancellations hit **`19.54%`** (`68 / 348`, operated `-78.5%` YoY), and **every month from `2025-04` through `2025-12` recorded exact `0` scheduled and `0` operated flights (`-100.0%`)** — a permanent structural exit (`Mar–Jun` operated `-94.9%`, `5,514 -> 280`; cancellation rate `+10.72 pp`, `8.82% -> 19.54%`).
+- **Categorical & fleet footprint drift:** `100.0%` (`14,902 / 14,902`) of `PTB`'s 2024 operated flights used **`AT72`** turboprops. Immediately after exit, monthly `airline_icao` PSI vs. `2023–2024` jumped from `0.0046–0.0061` (`2025-01..02`) to **`0.2186–0.2354` (`warning`) across all nine months `2025-04..2025-12`**, while seasonal `equipment_model` PSI reached **`0.1174` (`warning`)**.
+- **Prior-shift decomposition (`43.3%` of national 2025 shift explained by `PTB` exit):** Across `2023–2024`, `PTB` represented only `2.01%` of operated flights (`30,225 / 1,501,561`) yet carried an **`11.67%` `y_sev60` rate** (`3.97x` the ex-`PTB` market rate of `2.94%`, rising to `16.18%` in early 2025). Consequently, **`-0.143 pp` (`43.3%`)** of the entire `-0.330 pp` national `y_sev60` drop (`3.117% -> 2.787%`) is pure carrier-composition exit from `PTB` leaving the network, while the remaining `-0.187 pp` (`2.941% -> 2.754%`) reflects broader ex-`PTB` market improvement.
+- **Monitoring & escalation playbook:** Immediate (`0 d`) triggers investigate feed/METAR health (`|Δ missing| >= 5 pp`) and flag regime-shift watches (`PSI >= 0.25`, `KS >= 0.20`, `score KS >= 0.10`) without retraining prematurely on single-month seasonal bursts. Delayed (`+27 d`) triggers initiate `FrozenEstimator` Platt recalibration when reconciled `|calibration_bias| >= 0.010` or `ECE (Q10) >= 0.010`, and full challenger booster retraining + `M1-12` promotion gates when persistent covariate PSI `>= 0.25` coincides with a permanent structural shift or reconciled BSS degradation.

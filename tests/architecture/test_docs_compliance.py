@@ -19,6 +19,8 @@ CHAMPION_REGISTRATION_REPORT_PATH = (
 )
 DECISION_THRESHOLDS_CONFIG_PATH = REPO_ROOT / "config" / "decision_thresholds.json"
 DECISION_THRESHOLDS_REPORT_PATH = REPO_ROOT / "docs" / "reports" / "decision_thresholds_2025.json"
+DRIFT_THRESHOLDS_CONFIG_PATH = REPO_ROOT / "config" / "drift_thresholds.json"
+DRIFT_GOVERNANCE_REPORT_PATH = REPO_ROOT / "docs" / "reports" / "drift_governance_2024_2025.json"
 
 
 @pytest.mark.architecture
@@ -194,3 +196,75 @@ def test_decision_thresholds_config_report_and_docs_committed() -> None:
     assert "99.17%" in eval_lower
     assert "96.80%" in eval_lower
     assert "89.02%" in eval_lower
+
+
+@pytest.mark.architecture
+def test_drift_governance_config_report_and_docs_committed() -> None:
+    assert EVALUATION_PATH.exists(), "docs/EVALUATION.md must be committed."
+    assert DRIFT_THRESHOLDS_CONFIG_PATH.exists(), "config/drift_thresholds.json must be committed."
+    assert DRIFT_GOVERNANCE_REPORT_PATH.exists(), (
+        "docs/reports/drift_governance_2024_2025.json must be committed."
+    )
+
+    from flight_ml.infrastructure.ml.drift_policy import load_drift_monitoring_policy
+
+    policy = load_drift_monitoring_policy(DRIFT_THRESHOLDS_CONFIG_PATH)
+    report = json.loads(DRIFT_GOVERNANCE_REPORT_PATH.read_text(encoding="utf-8"))
+
+    assert report["policy_version"] == policy.policy_version
+    assert report["policy_sha256"] == policy.canonical_sha256()
+    assert report["governance"]["holdout_rows_accessed"] == 0
+    assert report["governance"]["anac_label_lag_days"] == 27
+    assert report["governance"]["row_level_data_included"] is False
+    assert report["governance"]["governance_reports_only"] is True
+    assert report["governance"]["excluded_from_replay_simulator"] is True
+    assert len(report["monthly_population_drift_vs_2023"]) == 24
+    assert len(report["champion_2025_monitoring"]["monthly_2025"]) == 12
+
+    # Ensure year-end operational snapshot keeps 2025-12 pending under 27-day ANAC lag.
+    year_end_snap = report["champion_2025_monitoring"]["as_of_reconciliation_snapshots"][
+        "year_end_2025_brt"
+    ]
+    assert year_end_snap["pending_month_labels"] == ["2025-12"]
+    assert year_end_snap["reconciled_months_count"] == 11
+
+    # Ensure SBPA (2024) and PTB (2025) are governance-only and outside the replay simulator.
+    sbpa = report["regime_shifts"]["sbpa_closure_2024"]
+    ptb = report["regime_shifts"]["ptb_suspension_2025"]
+    assert sbpa["governance_report_only"] is True
+    assert sbpa["excluded_from_replay_simulator"] is True
+    assert sbpa["event_window"] == "2024-05..2024-10"
+    assert ptb["governance_report_only"] is True
+    assert ptb["excluded_from_replay_simulator"] is True
+    assert ptb["event_window"] == "2025-03..2025-06"
+
+    # Recursive check: zero row-level keys in the committed JSON report.
+    forbidden_keys = {
+        "flight_key",
+        "flight_number",
+        "dep_act_utc",
+        "arr_act_utc",
+        "arr_delay_min",
+        "dep_delay_min",
+    }
+
+    def _walk(node: object) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                assert k not in forbidden_keys, f"Forbidden row-level key in drift report: {k!r}"
+                _walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                _walk(item)
+
+    _walk(report)
+
+    eval_lower = EVALUATION_PATH.read_text(encoding="utf-8").lower()
+    assert "## 7. historical drift & regime-shift governance (`m1-15`)" in eval_lower
+    assert "config/drift_thresholds.json" in eval_lower
+    assert "docs/reports/drift_governance_2024_2025.json" in eval_lower
+    assert "27-day" in eval_lower
+    assert "sbpa" in eval_lower
+    assert "ptb" in eval_lower
+    assert "governance reports only" in eval_lower
+    assert "excluded_from_replay_simulator" in eval_lower

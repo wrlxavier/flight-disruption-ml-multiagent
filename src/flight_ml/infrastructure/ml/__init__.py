@@ -24,6 +24,11 @@ from flight_ml.infrastructure.ml.champion_bundle import (
     ServingScoreCalibrator,
     SingleFlightPrediction,
 )
+from flight_ml.infrastructure.ml.drift_policy import (
+    DEFAULT_DRIFT_THRESHOLDS_REL_PATH,
+    load_drift_monitoring_policy,
+    save_drift_monitoring_policy,
+)
 from flight_ml.infrastructure.ml.threshold_policy import (
     DEFAULT_DECISION_THRESHOLDS_REL_PATH,
     load_versioned_threshold_policy,
@@ -49,6 +54,7 @@ __all__ = [
     "DATA_MANIFEST_ARTIFACT_FILENAME",
     "DEFAULT_ADDITIVITY_TOLERANCE",
     "DEFAULT_DECISION_THRESHOLDS_REL_PATH",
+    "DEFAULT_DRIFT_THRESHOLDS_REL_PATH",
     "DEFAULT_SERVING_NUM_THREADS",
     "DEFAULT_TOP_K_DRIVERS",
     "ENCODER_ARTIFACT_FILENAME",
@@ -67,7 +73,9 @@ __all__ = [
     "TreeShapExplainer",
     "TreeShapExplanation",
     "extract_top_drivers",
+    "load_drift_monitoring_policy",
     "load_versioned_threshold_policy",
+    "save_drift_monitoring_policy",
     "save_versioned_threshold_policy",
     "verify_treeshap_additivity",
 ]

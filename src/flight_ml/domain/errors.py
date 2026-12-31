@@ -139,3 +139,9 @@ class InvalidFeatureParameterError(DomainError):
     """Raised when a feature-engineering configuration parameter violates domain bounds."""
 
     default_code: str = "INVALID_FEATURE_PARAMETER"
+
+
+class InvalidDriftPolicyError(DomainError):
+    """Raised when a drift monitoring policy or threshold configuration violates invariants."""
+
+    default_code: str = "INVALID_DRIFT_POLICY"

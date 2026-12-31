@@ -1,0 +1,58 @@
+{
+  "anac_label_lag_days": 27,
+  "holdout_rows_accessed": 0,
+  "policy_rationale": "Pre-registered drift and regime-shift monitoring thresholds authored prior to executing `make drift` over 2024-2025 development data (0 holdout rows accessed). Covariate PSI (0.10/0.25) follows the canonical Siddiqi stability scale with reference-anchored 10-bin quantiles, exact discrete bins for low-cardinality features, explicit missing/unseen buckets, and symmetric epsilon=1e-6 renormalization. KS alerts gate strictly on effect size D (0.10/0.20 for features, 0.05/0.10 for output probabilities) rather than large-N p-values. Label prior shift, calibration drift, and cancellation censoring reconciliation strictly enforce the ~27-day ANAC VRA publication lag.",
+  "policy_version": "v1.0.0",
+  "psi_epsilon": 1e-06,
+  "psi_n_bins": 10,
+  "reconciliation_mode": "monthly_batch",
+  "schema_version": 1,
+  "thresholds": {
+    "calibration_bias": {
+      "critical": 0.01,
+      "warning": 0.005
+    },
+    "calibration_ece_q10": {
+      "critical": 0.01,
+      "warning": 0.005
+    },
+    "cancellation_rate_delta": {
+      "critical": 0.025,
+      "warning": 0.01
+    },
+    "entity_shock": {
+      "cancel_rate_delta_critical": 0.1,
+      "cancel_rate_delta_warning": 0.05,
+      "volume_drop_critical_pct": 0.5,
+      "volume_drop_warning_pct": 0.25
+    },
+    "feature_ks": {
+      "critical": 0.2,
+      "warning": 0.1
+    },
+    "feature_psi": {
+      "critical": 0.25,
+      "warning": 0.1
+    },
+    "missing_rate_delta": {
+      "critical": 0.05,
+      "warning": 0.02
+    },
+    "prior_shift": {
+      "critical_abs": 0.01,
+      "critical_min_abs_for_rel": 0.005,
+      "critical_rel": 0.35,
+      "warning_abs": 0.005,
+      "warning_min_abs_for_rel": 0.003,
+      "warning_rel": 0.2
+    },
+    "score_ks": {
+      "critical": 0.1,
+      "warning": 0.05
+    },
+    "score_psi": {
+      "critical": 0.25,
+      "warning": 0.1
+    }
+  }
+}

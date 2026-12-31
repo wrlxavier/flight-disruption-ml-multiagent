@@ -1,4 +1,4 @@
-.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin train calibrate benchmark-treeshap register-champion rollback-champion evaluate-thresholds evaluate-holdout lint format format-check typecheck test test-integration check
+.PHONY: help install data manifest verify-data audit sanitize-vra ingest-auxiliary report-splits features lag-sensitivity rolling-origin train calibrate benchmark-treeshap register-champion rollback-champion evaluate-thresholds evaluate-holdout drift lint format format-check typecheck test test-integration check
 
 .DEFAULT_GOAL := help
 
@@ -58,6 +58,9 @@ evaluate-thresholds: ## Evaluate criticality decision thresholds & sensitivity o
 
 evaluate-holdout: ## Run one-shot blind Jan-Oct/2026 holdout evaluation on frozen @champion
 	uv run python -m flight_ml.infrastructure.evaluation.cli evaluate-holdout --confirm-final-evaluation
+
+drift: ## Compute 2024-2025 PSI, KS, prior shift, 27d lag reconciliation & regime-shift report
+	uv run python -m flight_ml.infrastructure.evaluation.cli drift
 
 lint: ## Run Ruff linter
 	uv run ruff check src tests
