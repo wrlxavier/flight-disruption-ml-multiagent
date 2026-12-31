@@ -25,6 +25,7 @@ Key invariants enforced by this module:
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -50,6 +51,9 @@ from flight_ml.infrastructure.mlops.lineage import (
 )
 
 DEFAULT_SQLITE_TRACKING_URI: str = "sqlite:///mlflow.db"
+DEFAULT_REGISTERED_MODEL_NAME: str = "flight-disruption-t2h"
+
+_MLFLOW_URI_CONTEXT_LOCK = threading.RLock()
 
 # Conservative MLflow batch limits (REST/SQLite safe) & max tag/param value cap
 # enforcing zero silent truncation when MLFLOW_TRUNCATE_LONG_VALUES=false.
@@ -121,6 +125,35 @@ def resolve_default_tracking_uri(
             return file_val
 
     return DEFAULT_SQLITE_TRACKING_URI
+
+
+def resolve_default_model_name(
+    *,
+    repo_root: Path | None = None,
+    env_file: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve ``MLFLOW_MODEL_NAME`` consistently with ``src/common/settings.py``.
+
+    Precedence: explicit ``environ`` (defaults to ``os.environ``) > ``env_file``
+    (defaults to ``<repo_root>/.env`` if present) > ``DEFAULT_REGISTERED_MODEL_NAME``.
+    """
+    source_env = os.environ if environ is None else environ
+    env_val = source_env.get("MLFLOW_MODEL_NAME", "").strip()
+    if env_val:
+        return env_val
+
+    candidate_env_file = env_file
+    if candidate_env_file is None and repo_root is not None:
+        candidate_env_file = repo_root / ".env"
+
+    if candidate_env_file is not None and candidate_env_file.is_file():
+        parsed = parse_dotenv_file(candidate_env_file)
+        file_val = parsed.get("MLFLOW_MODEL_NAME", "").strip()
+        if file_val:
+            return file_val
+
+    return DEFAULT_REGISTERED_MODEL_NAME
 
 
 @dataclass(frozen=True)
@@ -225,6 +258,7 @@ class Mlflow3SqliteTracker:
             require_sqlite=True,
         )
         mlflow_mod, client_cls, metric_cls, param_cls, tag_cls = _import_mlflow_v3()
+        self._mlflow_mod = mlflow_mod
         self.mlflow_version: str = str(mlflow_mod.__version__)
         self._metric_cls = metric_cls
         self._param_cls = param_cls
@@ -234,6 +268,24 @@ class Mlflow3SqliteTracker:
             tracking_uri=self.backend.tracking_uri,
             registry_uri=self.backend.registry_uri,
         )
+
+    @contextmanager
+    def scoped_mlflow_uris(self) -> Iterator[Any]:
+        """Temporarily bind module-level MLflow tracking & registry URIs to this SQLite store.
+
+        Ensures ``mlflow.pyfunc.log_model`` and ``mlflow.pyfunc.load_model`` never
+        leak or inherit ambient shell URIs across tests or concurrent callers.
+        """
+        with _MLFLOW_URI_CONTEXT_LOCK:
+            prev_tracking = self._mlflow_mod.get_tracking_uri()
+            prev_registry = self._mlflow_mod.get_registry_uri()
+            self._mlflow_mod.set_tracking_uri(self.backend.tracking_uri)
+            self._mlflow_mod.set_registry_uri(self.backend.registry_uri)
+            try:
+                yield self._mlflow_mod
+            finally:
+                self._mlflow_mod.set_tracking_uri(prev_tracking)
+                self._mlflow_mod.set_registry_uri(prev_registry)
 
     def ensure_experiment(
         self,

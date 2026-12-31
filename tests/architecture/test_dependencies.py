@@ -25,6 +25,7 @@ PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 UV_LOCK_PATH = REPO_ROOT / "uv.lock"
 
 FORBIDDEN_LOCK_LEGACY_MCP: frozenset[str] = frozenset({"langchain-mcp-adapters"})
+FORBIDDEN_LOCK_EXTERNAL_SHAP: frozenset[str] = frozenset({"shap"})
 
 FORBIDDEN_DVC_ARTIFACTS: tuple[str, ...] = (".dvc", "dvc.yaml", "dvc.lock", ".dvcignore")
 
@@ -175,6 +176,14 @@ def check_uv_lock_packages(lock_path: Path) -> list[DependencyViolation]:
                     package=norm,
                 )
             )
+        if norm in FORBIDDEN_LOCK_EXTERNAL_SHAP:
+            violations.append(
+                DependencyViolation(
+                    source=lock_path,
+                    rule="lockfile-no-external-shap",
+                    package=norm,
+                )
+            )
         if norm in FORBIDDEN_LOCK_VECTOR_DB_CLIENTS:
             violations.append(
                 DependencyViolation(
@@ -236,6 +245,14 @@ def check_direct_dependencies(pyproject_path: Path) -> list[DependencyViolation]
                     package=norm,
                 )
             )
+        if norm in FORBIDDEN_LOCK_EXTERNAL_SHAP:
+            violations.append(
+                DependencyViolation(
+                    source=pyproject_path,
+                    rule="direct-no-external-shap",
+                    package=norm,
+                )
+            )
 
     return violations
 
@@ -293,6 +310,27 @@ def test_lockfile_detects_langchain_mcp_adapters(tmp_path: Path) -> None:
     violations = check_uv_lock_packages(lock)
     assert len(violations) == 1
     assert violations[0].rule == "lockfile-no-langchain-mcp-adapters"
+
+
+@pytest.mark.architecture
+def test_lockfile_and_pyproject_detect_external_shap(tmp_path: Path) -> None:
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        'version = 1\n\n[[package]]\nname = "shap"\nversion = "0.46.0"\n',
+        encoding="utf-8",
+    )
+    lock_violations = check_uv_lock_packages(lock)
+    assert len(lock_violations) == 1
+    assert lock_violations[0].rule == "lockfile-no-external-shap"
+
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = ["shap>=0.46"]\n',
+        encoding="utf-8",
+    )
+    direct_violations = check_direct_dependencies(pyproject)
+    assert len(direct_violations) == 1
+    assert direct_violations[0].rule == "direct-no-external-shap"
 
 
 @pytest.mark.architecture

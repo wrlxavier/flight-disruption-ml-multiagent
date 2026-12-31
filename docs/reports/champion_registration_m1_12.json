@@ -1,0 +1,288 @@
+{
+  "active_champion_version": "1",
+  "bounds_and_monotonicity": {
+    "analytical_monotonic": true,
+    "failure_reason": null,
+    "grid_monotonic": true,
+    "grid_points_checked": 765448,
+    "in_bounds": true,
+    "max_negative_step": 0.0,
+    "max_prob": 1.0,
+    "method": "platt",
+    "min_prob": 8.066339610863619e-23,
+    "passed": true
+  },
+  "calibrated_2025_purged_fit_window_metrics": {
+    "brier": 0.02567916543330885,
+    "bss_causal_prior": 0.054236447402968624,
+    "bss_realized": 0.053866049191400256,
+    "daily_precision": {
+      "day_count": 363,
+      "max_precision": 0.7912087912087912,
+      "mean_daily_queue_size": 104.9504132231405,
+      "median": 0.06329113924050633,
+      "min_precision": 0.0,
+      "p10": 0.018382602786272514,
+      "p90": 0.17645530567508325,
+      "queue_weighted_mean": 0.0885896527285613,
+      "std": 0.0915067413112804,
+      "top_fraction": 0.05,
+      "total_alerts": 38097,
+      "total_hits": 3375,
+      "total_rows": 765274,
+      "unweighted_mean": 0.08791762452477847
+    },
+    "ece_quantile_10": 0.0006520728136277246,
+    "ece_uniform_10": 0.0003370286283918147,
+    "log_loss": 0.11413803410996695,
+    "mce_quantile_10": 0.0017416515543257904,
+    "mce_uniform_10": 0.21119363497470534,
+    "positive_count": 21367,
+    "pr_auc": 0.13543280272478322,
+    "pr_auc_lift": 4.85062024020245,
+    "precision_at_5pct_pooled": 0.14985756474923556,
+    "prevalence": 0.027920718592295047,
+    "recall_at_5pct_pooled": 0.2683577479290495,
+    "roc_auc": 0.7394869593059625,
+    "row_count": 765274,
+    "top_fraction": 0.05,
+    "top_k_count": 38263
+  },
+  "calibration_split": {
+    "arrival_cutoff_utc": "2026-01-01T01:00:00+00:00",
+    "arrivals_in_2026_or_later": 0,
+    "prevalence": 0.027920718592295047,
+    "purged_by_arrival_tail": 0,
+    "purged_by_departure": 4155,
+    "rows": 765274,
+    "window": "2025-01-01..2025-12-29 BRT (2025/2026 boundary-purged)",
+    "window_end_utc": "2025-12-30T03:00:00+00:00",
+    "window_start_utc": "2025-01-01T03:00:00+00:00"
+  },
+  "calibrator_parameters": {
+    "method": "platt",
+    "platt_a": -1.019956060323882,
+    "platt_b": -0.12604567689582824,
+    "sklearn_parity_max_abs_diff": 1.1102230246251565e-16
+  },
+  "challenger_alias": "challenger",
+  "champion_alias": "champion",
+  "feature_registry": {
+    "categorical_feature_count": 4,
+    "feature_count": 77,
+    "feature_list_sha256": "a67ac95b137cbc735cbf1c2cfc4e60a5fbcda15ccb01288cc3c7f9d0ae0d6853",
+    "schema_hash": "0d245b732d42b8897a4bb43d189f8f220d6e3f7ea460622669af01be5a854314",
+    "version": "v1.0.0"
+  },
+  "holdout_rows_accessed": 0,
+  "lineage": {
+    "data_manifest_metar_sha256": "47b488f59f1baaae1485fc4d79addee67bf1dee4c63b715f7004a3093c308d61",
+    "data_manifest_ourairports_sha256": "8de02b2b84e2188775173fc6b12e6efcc0a9f0266101df4171c5a2078d452f96",
+    "data_manifest_sha256": "8cd1d4b6159f5197340db17f5d499216e1a8ba07d7b3e8a4d28b631b7ce9c636",
+    "data_manifest_vra_sha256": "cdb21facbea2c2ceeb0fb29f2aabd0d581e597af1cf7a9b2d70d2ab48851a7c2",
+    "feature_matrix_manifest_sha256": "1f21db07d294657a1754b45fe3495ca1c6c378f9714c6fc410866d76900c45fd",
+    "git_commit": "d037fa53e6bdc11e12de6955847feca423d8a77b",
+    "git_dirty": "true",
+    "holiday_calendar_version": "holidays==0.111"
+  },
+  "model_config_id": "H6_high_cap_deep_conv__F0_full_77",
+  "model_name": "flight-disruption-t2h",
+  "previous_champion_version": null,
+  "promoted": true,
+  "promotion_gates": {
+    "checks": [
+      {
+        "details": {
+          "calibration_arrivals_in_2026_or_later": 0,
+          "holdout_rows_accessed": 0,
+          "pytest_leakage_suite": {
+            "command": "pytest -m leakage -q",
+            "elapsed_seconds": 65.882,
+            "executed": true,
+            "exit_code": 0,
+            "stdout_tail": [
+              "........................................................................ [ 84%]",
+              ".............                                                            [100%]",
+              "85 passed, 359 deselected in 63.88s (0:01:03)"
+            ]
+          },
+          "runtime_issues": [],
+          "train_arrivals_in_2025_or_later": 0
+        },
+        "name": "leakage_suite",
+        "passed": true,
+        "summary": "Runtime causal invariants OK; pytest -m leakage passed (85 passed, 359 deselected in 63.88s (0:01:03))"
+      },
+      {
+        "details": {
+          "checks": {
+            "brier": {
+              "measured": 0.02567916543330885,
+              "passed": true,
+              "threshold": "<= 0.0262"
+            },
+            "bss_causal_prior": {
+              "measured": 0.054236447402968624,
+              "passed": true,
+              "threshold": ">= 0.035"
+            },
+            "calibrator_bounds_and_monotonicity": {
+              "measured": true,
+              "passed": true,
+              "threshold": "True ([0, 1] and monotonic non-decreasing)"
+            },
+            "ece_uniform_10": {
+              "measured": 0.0003370286283918147,
+              "passed": true,
+              "threshold": "<= 0.002"
+            },
+            "pr_auc": {
+              "measured": 0.13543280272478322,
+              "passed": true,
+              "threshold": ">= 0.11"
+            },
+            "precision_at_5pct_pooled": {
+              "measured": 0.14985756474923556,
+              "passed": true,
+              "threshold": ">= 0.13"
+            },
+            "roc_auc": {
+              "measured": 0.7394869593059625,
+              "passed": true,
+              "threshold": ">= 0.715"
+            }
+          },
+          "failed_metrics": [],
+          "raw_oos_2025_purged_reference": {
+            "brier": 0.025692284459160792,
+            "bss_causal_prior": 0.05375327373719796,
+            "ece_quantile_10": 0.0016435864542587242,
+            "ece_uniform_10": 0.0015531947533791671,
+            "pr_auc": 0.13543280272478322,
+            "precision_at_5pct_pooled": 0.14985756474923556,
+            "roc_auc": 0.7394869593059625
+          }
+        },
+        "name": "metric_floors",
+        "passed": true,
+        "summary": "All 6 M1 metric floors + calibrator monotonicity passed (ROC=0.7395, PR=0.1354, Brier=0.02568, BSS=+0.0542, ECE_U10=0.00034, P@5%=14.99%)"
+      },
+      {
+        "details": {
+          "additivity": {
+            "feature_count": 77,
+            "max_abs_error": 1.865174681370263e-14,
+            "mean_abs_error": 4.88960723761996e-15,
+            "passed": true,
+            "row_count": 300,
+            "tolerance": 1e-09
+          },
+          "latency_ms": {
+            "max_ms": 9.123144,
+            "mean_ms": 8.511995513333334,
+            "min_ms": 8.330918,
+            "mode": "reloaded_challenger_serving_with_treeshap",
+            "num_threads": 1,
+            "p50_ms": 8.501039,
+            "p90_ms": 8.617462199999999,
+            "p95_ms": 8.669067049999999,
+            "p99_ms": 8.81914926,
+            "passes_slo": true,
+            "sample_count": 300,
+            "slo_target_p95_ms": 25.0,
+            "std_ms": 0.09386060221237567,
+            "warmup_count": 50
+          }
+        },
+        "name": "latency",
+        "passed": true,
+        "summary": "Reloaded @challenger v1 1-thread TreeSHAP P95=8.669 ms (< 25.0 ms), additivity max_err=1.87e-14"
+      },
+      {
+        "details": {
+          "feature_count": 77,
+          "feature_registry_schema_hash": "0d245b732d42b8897a4bb43d189f8f220d6e3f7ea460622669af01be5a854314",
+          "feature_registry_version": "v1.0.0",
+          "issues": [],
+          "missing_lineage_tags": [],
+          "pyfunc_parity_max_abs_diff": 0.0,
+          "resolved_stage": "None",
+          "resolved_version": "1",
+          "top_k_drivers_verified": 3
+        },
+        "name": "schema_compatibility",
+        "passed": true,
+        "summary": "Registry v1.0.0 (0d245b732d42...), 77 features, pyfunc round-trip parity=0.00e+00, stages=None"
+      }
+    ],
+    "failed_checks": [],
+    "passed": true
+  },
+  "raw_oos_2025_purged_metrics": {
+    "brier": 0.025692284459160792,
+    "bss_causal_prior": 0.05375327373719796,
+    "bss_realized": 0.053382686295814996,
+    "daily_precision": {
+      "day_count": 363,
+      "max_precision": 0.7912087912087912,
+      "mean_daily_queue_size": 104.9504132231405,
+      "median": 0.06329113924050633,
+      "min_precision": 0.0,
+      "p10": 0.018382602786272514,
+      "p90": 0.17645530567508325,
+      "queue_weighted_mean": 0.0885896527285613,
+      "std": 0.0915067413112804,
+      "top_fraction": 0.05,
+      "total_alerts": 38097,
+      "total_hits": 3375,
+      "total_rows": 765274,
+      "unweighted_mean": 0.08791762452477847
+    },
+    "ece_quantile_10": 0.0016435864542587242,
+    "ece_uniform_10": 0.0015531947533791671,
+    "log_loss": 0.11419184385269304,
+    "mce_quantile_10": 0.005633018019821356,
+    "mce_uniform_10": 0.8074393914980506,
+    "positive_count": 21367,
+    "pr_auc": 0.13543280272478322,
+    "pr_auc_lift": 4.85062024020245,
+    "precision_at_5pct_pooled": 0.14985756474923556,
+    "prevalence": 0.027920718592295047,
+    "recall_at_5pct_pooled": 0.2683577479290495,
+    "roc_auc": 0.7394869593059625,
+    "row_count": 765274,
+    "top_fraction": 0.05,
+    "top_k_count": 38263
+  },
+  "registered_version": "1",
+  "registry_policy": "aliases_only_no_stages",
+  "reloaded_latency_ms": {
+    "max_ms": 9.123144,
+    "mean_ms": 8.511995513333334,
+    "min_ms": 8.330918,
+    "mode": "reloaded_challenger_serving_with_treeshap",
+    "num_threads": 1,
+    "p50_ms": 8.501039,
+    "p90_ms": 8.617462199999999,
+    "p95_ms": 8.669067049999999,
+    "p99_ms": 8.81914926,
+    "passes_slo": true,
+    "sample_count": 300,
+    "slo_target_p95_ms": 25.0,
+    "std_ms": 0.09386060221237567,
+    "warmup_count": 50
+  },
+  "schema_version": 1,
+  "target_column": "y_sev60",
+  "training_split": {
+    "arrival_cutoff_utc": "2025-01-01T01:00:00+00:00",
+    "arrivals_in_2025_or_later": 0,
+    "prevalence": 0.031181016558029222,
+    "purged_by_arrival_tail": 0,
+    "purged_by_departure": 3919,
+    "rows": 1497642,
+    "window": "2023-01-01..2024-12-29 BRT (48h+arrival dual-purged)",
+    "window_end_utc": "2024-12-30T03:00:00+00:00",
+    "window_start_utc": "2023-01-01T03:00:00+00:00"
+  }
+}

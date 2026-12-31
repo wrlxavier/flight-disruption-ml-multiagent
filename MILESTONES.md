@@ -61,8 +61,8 @@ Build the sanitization and T−2 h causal feature pipeline, the temporal splits 
 - [x] Clean flight counts: 769,429 (2025) and 646,115 (Jan–Oct/2026), or each difference explained rule by rule.
 - [x] Leakage suite passes: 0 training flights with actual arrival in 2025 or later; features unchanged when post-cutoff data is perturbed. *(Zero-tolerance — cannot be waived.)*
 - [x] Step 3 raw scores on 2025 rolling-origin, `y_sev60`: PR-AUC ≥ 0.110, ROC-AUC ≥ 0.715, Brier ≤ 0.0262, BSS ≥ +0.035, ECE ≤ 0.002, Precision@5% ≥ 0.130 *(all proposed tolerances around the reference benchmark — verified in `M1-09`: `0.1391`, `0.7441`, `0.02560`, `+0.0556`/`+0.0552`, `0.00165` uniform-10, `15.26%`)*.
-- [ ] `models:/<model-name>@champion` loads model and calibrator as one version; rollback is covered by a test.
-- [ ] TreeSHAP top-3 inference P95 < 25 ms on 1 CPU thread.
+- [x] `models:/<model-name>@champion` loads model and calibrator as one version; rollback is covered by a test *(verified in `M1-12`: `models:/flight-disruption-t2h@champion` `v1` packages the dual-purged `2023–2024` booster, categorical encoder, `2025` boundary-purged `FrozenEstimator` Platt calibrator, `FEATURE_REGISTRY_V1` `v1.0.0`, and `data/manifest.json` + Git lineage tags in one pickle-free MLflow 3 `pyfunc` version; passed all 4 promotion gates with `0.00e+00` round-trip parity and `8.669 ms` 1-thread TreeSHAP P95; alias-only rollback covered by [`tests/integration/test_champion_registry_and_rollback.py`](tests/integration/test_champion_registry_and_rollback.py); see [`docs/EVALUATION.md`](docs/EVALUATION.md) Section 4)*.
+- [x] TreeSHAP top-3 inference P95 < 25 ms on 1 CPU thread *(verified in `M1-11` on `AMD Ryzen 5 5600H`, `H6` 500 trees / 63 leaves / 77 features, `N = 1,000` 2025 flights: `8.337 ms` P95 booster `pred_contrib=True`, `8.950 ms` P95 full serving path vs. `0.116 ms` without contributions; additivity `max_abs_err = 1.954e-14`; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md))*.
 - [ ] Holdout report and drift report committed; holdout evaluated exactly once for the released champion.
 
 ---
