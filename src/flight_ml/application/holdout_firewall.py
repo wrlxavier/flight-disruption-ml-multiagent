@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import PurePath
 
 from flight_ml.domain import (
@@ -33,6 +33,8 @@ from flight_ml.domain import (
     HOLDOUT_START_UTC,
     HoldoutAccessPurpose,
     HoldoutFirewallError,
+    ScheduledFlight,
+    brt_wall_to_utc,
     ensure_utc_datetime,
 )
 
@@ -278,3 +280,43 @@ def assert_timestamp_in_holdout_window(dep_sched_utc: datetime) -> datetime:
             f"[{HOLDOUT_START_UTC.isoformat()}, {HOLDOUT_END_UTC.isoformat()})."
         )
     return dep_utc
+
+
+def assert_flight_in_holdout(flight: ScheduledFlight) -> ScheduledFlight:
+    """Assert that ``flight.dep_sched_utc`` lies inside the blind 2026 holdout window."""
+    assert_timestamp_in_holdout_window(flight.dep_sched_utc)
+    return flight
+
+
+def assert_window_in_holdout(
+    start_utc: datetime,
+    end_utc: datetime,
+) -> tuple[datetime, datetime]:
+    """Assert that half-open interval ``[start_utc, end_utc)`` lies inside the 2026 holdout."""
+    start = ensure_utc_datetime(start_utc, field_name="start_utc")
+    end = ensure_utc_datetime(end_utc, field_name="end_utc")
+    if end <= start:
+        raise HoldoutFirewallError(
+            f"Holdout window end_utc ({end.isoformat()}) must be strictly after "
+            f"start_utc ({start.isoformat()})."
+        )
+    if start < HOLDOUT_START_UTC or end > HOLDOUT_END_UTC:
+        raise HoldoutFirewallError(
+            f"Requested window [{start.isoformat()}, {end.isoformat()}) falls outside the "
+            f"blind 2026 holdout window [{HOLDOUT_START_UTC.isoformat()}, "
+            f"{HOLDOUT_END_UTC.isoformat()})."
+        )
+    return start, end
+
+
+def assert_brt_date_in_holdout(brt_date: date) -> date:
+    """Assert that a BRT calendar date falls completely inside the Jan-Oct/2026 holdout."""
+    if not isinstance(brt_date, date) or isinstance(brt_date, datetime):
+        raise HoldoutFirewallError(
+            f"brt_date must be a calendar date instance; got {type(brt_date).__name__}."
+        )
+    day_start_utc = brt_wall_to_utc(brt_date.year, brt_date.month, brt_date.day)
+    next_day = brt_date + timedelta(days=1)
+    day_end_utc = brt_wall_to_utc(next_day.year, next_day.month, next_day.day)
+    assert_window_in_holdout(day_start_utc, day_end_utc)
+    return brt_date

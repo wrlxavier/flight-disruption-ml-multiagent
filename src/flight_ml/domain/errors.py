@@ -145,3 +145,33 @@ class InvalidDriftPolicyError(DomainError):
     """Raised when a drift monitoring policy or threshold configuration violates invariants."""
 
     default_code: str = "INVALID_DRIFT_POLICY"
+
+
+class FlightNotFoundError(DomainError):
+    """Raised when a requested flight key does not match any scheduled flight."""
+
+    default_code: str = "FLIGHT_NOT_FOUND"
+
+
+class AmbiguousFlightKeyError(DomainError):
+    """Raised when a flight key resolves to more than one scheduled flight record."""
+
+    default_code: str = "AMBIGUOUS_FLIGHT_KEY"
+
+
+class ModelNotReadyError(DomainError):
+    """Raised when no active champion model is loaded and available for inference."""
+
+    default_code: str = "MODEL_NOT_READY"
+
+
+class ScenarioNotFoundError(DomainError):
+    """Raised when a requested replay scenario identifier does not exist."""
+
+    default_code: str = "SCENARIO_NOT_FOUND"
+
+
+class InvalidBackupSearchError(DomainError):
+    """Raised when backup-flight search parameters violate application invariants."""
+
+    default_code: str = "INVALID_BACKUP_SEARCH"
