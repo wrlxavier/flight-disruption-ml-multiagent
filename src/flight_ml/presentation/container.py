@@ -13,15 +13,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fastapi import HTTPException, status
+
 from common.logging import StructuredLogger
 from common.settings import Settings
-from flight_ml.application.ports import (
+from flight_ml.application import (
     ContextSnapshotPort,
     ModelRegistryPort,
     PredictorPort,
+    PredictTactical,
     ScheduleRepositoryPort,
 )
-from flight_ml.domain import CriticalityThresholdPolicy, VersionedThresholdPolicy
+from flight_ml.domain import (
+    CriticalityThresholdPolicy,
+    ModelNotReadyError,
+    VersionedThresholdPolicy,
+)
 from flight_ml.infrastructure.data.auxiliary_ingestion import (
     AERODROMES_BR_FILENAME,
     HOLIDAYS_BR_FILENAME,
@@ -235,6 +242,41 @@ class MlServiceContainer:
             ),
         )
         return payload, is_ready
+
+    def build_predict_tactical(self) -> PredictTactical:
+        """Build :class:`PredictTactical` from active container ports.
+
+        Raises :class:`ModelNotReadyError` (mapped to HTTP 503 ``MODEL_NOT_READY``)
+        when no predictor is configured, and ``HTTPException(503)`` (mapped to
+        HTTP 503 ``SERVICE_UNAVAILABLE``) when serving schedule/snapshot adapters
+        or the versioned criticality threshold policy are not initialized.
+        """
+        if self.predictor is None:
+            raise ModelNotReadyError(
+                self.model_init_error
+                or "No active @champion model is loaded; tactical inference is unavailable."
+            )
+        if self.schedule_repo is None or self.snapshot_port is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    self.data_init_error
+                    or "Serving schedule and point-in-time snapshot adapters are not initialized."
+                ),
+            )
+        if self.threshold_policy is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Decision threshold policy is not initialized.",
+            )
+        return PredictTactical(
+            schedule_repo=self.schedule_repo,
+            snapshot_port=self.snapshot_port,
+            predictor=self.predictor,
+            threshold_policy=self.threshold_policy,
+            model_registry=self.model_registry,
+            enforce_holdout_firewall=True,
+        )
 
     @classmethod
     def from_settings(

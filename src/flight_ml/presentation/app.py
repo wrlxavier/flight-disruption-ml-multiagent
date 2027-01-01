@@ -25,6 +25,7 @@ from flight_ml.presentation.container import MlServiceContainer
 from flight_ml.presentation.errors import register_exception_handlers
 from flight_ml.presentation.middleware import CorrelationAndAccessLogMiddleware
 from flight_ml.presentation.routes.health import router as health_router
+from flight_ml.presentation.routes.predict import router as predict_router
 from flight_ml.presentation.schemas import DEFAULT_SERVICE_NAME
 
 APP_TITLE: str = "Flight Disruption ML Engine API"
@@ -119,6 +120,7 @@ def create_app(
 
     register_exception_handlers(app, logger=app_logger)
     app.include_router(health_router)
+    app.include_router(predict_router)
     return app
 
 
