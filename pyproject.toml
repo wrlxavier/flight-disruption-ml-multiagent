@@ -6,16 +6,20 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115.0",
     "holidays>=0.111",
     "lightgbm>=4.6.0",
     "mlflow>=3.0,<4",
     "numpy>=2.2.0",
     "polars>=2.2.0",
+    "pydantic>=2.10.0",
     "scikit-learn>=1.6.0",
+    "uvicorn>=0.34.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.10.0",
     "mypy>=1.15.0",
     "pip-audit>=2.9.0",
     "pre-commit>=4.1.0",
