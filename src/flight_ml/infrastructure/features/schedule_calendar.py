@@ -326,7 +326,10 @@ def _query_schedule_calendar_fast(
         dep_brt = (dep_dt - _UTC_TO_BRT_DELTA).replace(tzinfo=None)
         dep_hour = dep_brt.hour
         min_of_day = dep_hour * 60.0 + float(dep_brt.minute) + float(dep_brt.second) / 60.0
-        tod_angle = (two_pi * min_of_day) / 1440.0
+        # Polars constant-folds ``/ 1440.0`` to ``* (1.0 / 1440.0)`` in batch mode;
+        # match that exact IEEE 754 order so LightGBM splits on discrete 5-min bins
+        # never flip on a 1-ULP difference between batch training and fast serving.
+        tod_angle = (two_pi * min_of_day) * (1.0 / 1440.0)
         tod_sin = math.sin(tod_angle)
         tod_cos = math.cos(tod_angle)
 
@@ -344,7 +347,8 @@ def _query_schedule_calendar_fast(
             and dist_km is not None
             and dist_km > MIN_VALID_ROUTE_DISTANCE_KM
         ):
-            block_pad: float | None = dur_val / (dist_km / 100.0)
+            # Match Polars constant-folded ``dur_sched_min / (route_distance_km / 100.0)``.
+            block_pad: float | None = dur_val / (dist_km * (1.0 / 100.0))
         else:
             block_pad = None
 
