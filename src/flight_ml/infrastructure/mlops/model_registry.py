@@ -365,6 +365,28 @@ def load_atomic_bundle_by_alias(
     model_uri = f"models:/{clean_name}@{clean_alias}"
     with tracker.scoped_mlflow_uris() as mlflow_mod:
         pyfunc_model = mlflow_mod.pyfunc.load_model(model_uri)
+
+    # Guard against TOCTOU alias reassignment between metadata lookup and pyfunc load.
+    loaded_meta = getattr(pyfunc_model, "metadata", None)
+    loaded_run_id = getattr(loaded_meta, "run_id", None)
+    if (
+        version_info.run_id is not None
+        and loaded_run_id is not None
+        and str(loaded_run_id) != version_info.run_id
+    ):
+        raise RuntimeError(
+            f"Atomic load consistency error for {model_uri!r}: alias resolved to version "
+            f"{version_info.version} (run_id={version_info.run_id!r}) but loaded artifact "
+            f"carries run_id={loaded_run_id!r}."
+        )
+    after_info = get_version_info_by_alias(tracker, clean_name, alias=clean_alias)
+    if after_info is None or after_info.version != version_info.version:
+        raise RuntimeError(
+            f"Atomic load consistency error for {model_uri!r}: alias moved during load "
+            f"from version {version_info.version!r} to "
+            f"{after_info.version if after_info is not None else None!r}."
+        )
+
     bundle = _extract_bundle_from_pyfunc(pyfunc_model, loaded_uri=model_uri)
     return LoadedChampionArtifact(
         bundle=bundle,

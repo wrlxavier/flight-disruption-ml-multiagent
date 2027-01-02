@@ -642,6 +642,8 @@ def _scan_holdout_firewall_ast(roots: tuple[Path, ...]) -> list[str]:
         "holdout_entrypoints",
         "load_holdout_for_final_evaluation",
         "load_holdout_for_replay",
+        "build_replay_point_in_time_feature_index",
+        "build_replay_point_in_time_feature_index_from_interim",
     }
     violations: list[str] = []
 

@@ -87,8 +87,10 @@ def haversine_distance_km(
     sin_half_dlat = math.sin(dlat / 2.0)
     sin_half_dlon = math.sin(dlon / 2.0)
 
-    a = sin_half_dlat * sin_half_dlat + (
-        math.cos(lat1) * math.cos(lat2) * sin_half_dlon * sin_half_dlon
+    # Parenthesize (sin_half_dlon * sin_half_dlon) to match Polars'
+    # ``lat1.cos() * lat2.cos() * (dlon / 2.0).sin().pow(2)`` bit-for-bit.
+    a = (sin_half_dlat * sin_half_dlat) + (
+        math.cos(lat1) * math.cos(lat2) * (sin_half_dlon * sin_half_dlon)
     )
     a_clamped = min(1.0, max(0.0, a))
     return 2.0 * EARTH_MEAN_RADIUS_KM * math.asin(math.sqrt(a_clamped))

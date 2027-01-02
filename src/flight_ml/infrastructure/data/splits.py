@@ -81,6 +81,11 @@ AUTHORIZED_HOLDOUT_ENTRYPOINTS: tuple[AuthorizedHoldoutEntrypoint, ...] = (
         function_name="load_holdout_for_replay",
         purpose=HoldoutAccessPurpose.OPERATIONAL_REPLAY,
     ),
+    AuthorizedHoldoutEntrypoint(
+        module_name=_HOLDOUT_ENTRYPOINTS_MODULE,
+        function_name="build_replay_point_in_time_feature_index",
+        purpose=HoldoutAccessPurpose.OPERATIONAL_REPLAY,
+    ),
 )
 
 _UTC_2025_NEW_YEAR_MIDNIGHT = datetime(2025, 1, 1, 0, 0, tzinfo=UTC)
